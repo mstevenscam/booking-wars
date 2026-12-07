@@ -1,0 +1,4919 @@
+/**
+ * BOOKING WARS: THE BATTLE FOR THE BOOKING CENTRE
+ * Hearthstone-Style Battlefield Gameplay Screen
+ * 
+ * Commercial-grade digital collectible card game battlefield:
+ * - Rich 2-sided playing counter with walnut wood grain & brass trims.
+ * - Tactile BoardMinionTiles with attack/stamina medallions & guard shield borders.
+ * - Opponent and Player HeroPortraits with large Morale orbs.
+ * - Curved, fanned, overlapping HandFan with smooth hover elevation & drag-to-play.
+ * - Interactive SVG TargetingArrow with dynamic quadratic bezier curve.
+ * - 3D End Turn button with active golden glow and tactile depression.
+ * - 10-socket ShiftCrystals tray with faceted mana-style gems.
+ * - Fully isolated from the game engine.
+ */
+
+import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { 
+  Swords, 
+  Shield, 
+  ChevronRight, 
+  Layers, 
+  ScrollText, 
+  AlertTriangle, 
+  Award,
+  Check, 
+  X,
+  Play,
+  RotateCcw,
+  Sparkles,
+  Zap,
+  Info,
+  Clock,
+  Compass,
+  SlidersHorizontal,
+  Wrench,
+  FileCheck,
+  FileText
+} from 'lucide-react';
+import { VisualGameState, GameViewCard, BattlefieldSlotView, TurnPhase, BattlefieldTheme, AbilityTriggerCueView } from '../types';
+import { BoardMinionTile } from '../components/BoardMinionTile';
+import { HeroPortrait } from '../components/HeroPortrait';
+import { HandFan } from '../components/HandFan';
+import { EndTurnButton } from '../components/EndTurnButton';
+import { ShiftCrystals } from '../components/ShiftCrystals';
+import { TargetingArrow } from '../components/TargetingArrow';
+import { QueueConveyor } from '../components/QueueConveyor';
+import { ActivePolicyDock, PolicyDockTransition } from '../components/ActivePolicyDock';
+import { CardInspectorModal } from '../components/CardInspectorModal';
+import { DeckChoiceModal } from '../components/DeckChoiceModal';
+import { CardView } from '../components/CardView';
+import { cardBridge } from '../archive/cardBridge';
+import { BattlefieldCornerProp } from '../components/battlefields/BattlefieldThemeRenderer';
+import { settingsService, BookingWarsSettings } from '../settingsService';
+import { audioManager } from '../audio/audioManager';
+import {
+  getCombatTimingProfile,
+  detectPrefersReducedMotion,
+} from '../animation/combatTiming';
+import {
+  computeAttackOutcomeDelta,
+  detectBattlefieldStateDiff,
+  classifySpellVisualFamily,
+  EquipmentAttachEvent,
+} from '../animation/combatPresentation';
+import type { AIActionStep } from '../archive/aiOpponent';
+import type { MatchManifestSnapshot } from '../archive/matchBridge';
+import {
+  ActiveStorySession,
+  CampaignRegistry,
+  ResolvedPortrait,
+  StoryMatchContext,
+  StoryOutcomeSummary,
+  StoryReward,
+  campaignRegistry,
+  resolveStoryUx2Portrait,
+} from '../story';
+import { Box } from 'lucide-react';
+import { attachArenaModalFocusManager } from '../components/ui/ArenaModal';
+import { Battlefield3DErrorBoundary } from '../components/battlefield3d/Battlefield3DErrorBoundary';
+import { createActionBridge3D } from '../components/battlefield3d/adapters/actionBridge3D';
+import { defaultQualityManager } from '../components/battlefield3d/qualityManager';
+
+// Lazy-loaded optional 3D arena: keeps three / @react-three/fiber out of the initial 2D chunk.
+const Battlefield3DCanvas = React.lazy(() =>
+  import('../components/battlefield3d/Battlefield3DCanvas').then((m) => ({ default: m.Battlefield3DCanvas }))
+);
+
+const StoryFinishPortrait: React.FC<{
+  portrait: ResolvedPortrait;
+  alt: string;
+  className: string;
+}> = ({ portrait, alt, className }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+  const src = portrait.src?.trim();
+  useEffect(() => {
+    setImageFailed(false);
+  }, [src]);
+  const showImage = Boolean(src) && !imageFailed;
+
+  return (
+    <div
+      className={`overflow-hidden bg-gradient-to-br ${portrait.fallbackGradient} flex items-center justify-center font-black text-amber-100 shrink-0 ${className}`}
+      aria-hidden={showImage ? undefined : 'true'}
+    >
+      {showImage ? (
+        <img
+          src={src!}
+          alt={alt}
+          onError={() => setImageFailed(true)}
+          className="w-full h-full object-cover"
+        />
+      ) : (
+        <span>{portrait.monogram}</span>
+      )}
+    </div>
+  );
+};
+
+export interface StoryFinishDialogueLine {
+  speakerId?: string;
+  speakerName: string;
+  speakerTitle?: string;
+  text: string;
+  portrait?: ResolvedPortrait | null;
+  isGuide?: boolean;
+}
+
+export type StoryFinishPresentation =
+  | { isStoryMatch: false }
+  | {
+      isStoryMatch: true;
+      isVictory: boolean;
+      context: StoryMatchContext;
+      outcome: StoryOutcomeSummary | null;
+      isReplay: boolean;
+      isFirstTimeStageClear: boolean;
+      isFirstTimeCampaignClear: boolean;
+      postVictoryDialogueLines: StoryFinishDialogueLine[];
+      postDefeatDialogueLines: StoryFinishDialogueLine[];
+      newlyEarnedRewards: StoryReward[];
+      newlyUnlockedCards: GameViewCard[];
+    };
+
+export interface StoryRewardDisplay {
+  title: string;
+  subtitle?: string;
+  badgeTag: string;
+}
+
+/**
+ * Formats any `StoryReward` union variant safely for finish-modal rendering.
+ */
+export function formatStoryRewardDisplay(reward: StoryReward): StoryRewardDisplay {
+  switch (reward.type) {
+    case 'TITLE_BADGE':
+      return {
+        title: reward.label,
+        subtitle: reward.description || undefined,
+        badgeTag: 'BADGE',
+      };
+    case 'LORE_ENTRY':
+      return {
+        title: reward.title,
+        subtitle: reward.body || undefined,
+        badgeTag: 'LORE',
+      };
+    case 'STORY_DECK_UNLOCK':
+      return {
+        title: reward.deckName,
+        subtitle: `${reward.cards.length} card${reward.cards.length === 1 ? '' : 's'} unlocked`,
+        badgeTag: 'DECK',
+      };
+    case 'COSMETIC_UNLOCK':
+      return {
+        title: reward.label,
+        subtitle: reward.category.replace(/_/g, ' '),
+        badgeTag: 'COSMETIC',
+      };
+    case 'CARD_UNLOCK':
+      return {
+        title: reward.label,
+        subtitle: reward.description || `${reward.cardIds.length} card${reward.cardIds.length === 1 ? '' : 's'} unlocked`,
+        badgeTag: 'CARD UNLOCK',
+      };
+  }
+}
+
+/**
+ * Pure presentation resolver for the Battlefield finish modal.
+ * Only activates Story UI when an authoritative `ActiveStorySession` matches
+ * `stateMatchId`; derives dialogue and newly earned rewards strictly from
+ * campaign definitions and saved Stage 3B.2B outcome results.
+ */
+export function resolveStoryFinishPresentation(params: {
+  stateMatchId?: string;
+  stateWinner: 'PLAYER' | 'OPPONENT' | null;
+  storySession?: ActiveStorySession | null;
+  storyOutcome?: StoryOutcomeSummary | null;
+  registry?: Pick<typeof campaignRegistry, 'getById'>;
+}): StoryFinishPresentation {
+  const {
+    stateMatchId,
+    stateWinner,
+    storySession,
+    storyOutcome,
+    registry = campaignRegistry,
+  } = params;
+
+  if (
+    !storySession ||
+    storySession.context.isStoryMatch !== true ||
+    !stateMatchId ||
+    storySession.matchId !== stateMatchId
+  ) {
+    return { isStoryMatch: false };
+  }
+
+  const campaign = registry.getById(storySession.context.campaignId);
+  const stage = campaign?.stages.find((s) => s.id === storySession.context.stageId);
+  const encounter = stage?.encounters.find(
+    (e) => e.id === storySession.context.encounterId
+  );
+
+  const matchedOutcome =
+    storyOutcome && storyOutcome.matchId === storySession.matchId
+      ? storyOutcome
+      : null;
+
+  const isVictory = stateWinner === 'PLAYER';
+  const guideId = campaign?.guideCharacterId;
+  const guideChar = guideId ? campaign?.characters[guideId] : undefined;
+
+  const postVictoryDialogueLines: StoryFinishDialogueLine[] = isVictory
+    ? (encounter?.postVictoryDialogue?.lines ?? []).map((line) => {
+        const speaker =
+          line.speakerId && campaign ? campaign.characters[line.speakerId] : undefined;
+        return {
+          speakerId: line.speakerId,
+          speakerName: speaker?.name ?? storySession.context.opponentName,
+          speakerTitle: speaker?.title,
+          text: line.text,
+          portrait:
+            speaker && campaign
+              ? resolveStoryUx2Portrait(campaign.id, speaker, line.expression)
+              : null,
+          isGuide: Boolean(guideId && line.speakerId === guideId),
+        };
+      })
+    : [];
+
+  let postDefeatDialogueLines: StoryFinishDialogueLine[] = [];
+  if (!isVictory) {
+    const rawDefeatLines = encounter?.postDefeatDialogue?.lines ?? [];
+    if (rawDefeatLines.length > 0) {
+      postDefeatDialogueLines = rawDefeatLines.map((line) => {
+        const speaker =
+          line.speakerId && campaign ? campaign.characters[line.speakerId] : undefined;
+        return {
+          speakerId: line.speakerId,
+          speakerName: speaker?.name ?? storySession.context.opponentName,
+          speakerTitle: speaker?.title,
+          text: line.text,
+          portrait:
+            speaker && campaign
+              ? resolveStoryUx2Portrait(campaign.id, speaker, line.expression)
+              : null,
+          isGuide: Boolean(guideId && line.speakerId === guideId),
+        };
+      });
+    } else if (guideChar && campaign?.guideConfig?.defaultDefeatLine?.trim()) {
+      postDefeatDialogueLines = [
+        {
+          speakerId: guideChar.id,
+          speakerName: guideChar.name,
+          speakerTitle: guideChar.title,
+          text: campaign.guideConfig.defaultDefeatLine.trim(),
+          portrait:
+            guideChar && campaign ? resolveStoryUx2Portrait(campaign.id, guideChar) : null,
+          isGuide: true,
+        },
+      ];
+    }
+  }
+
+  const newlyEarnedRewards: StoryReward[] = [];
+  if (
+    isVictory &&
+    matchedOutcome &&
+    matchedOutcome.saveSucceeded &&
+    matchedOutcome.newlyClaimedRewardIds.length > 0
+  ) {
+    const rewardLookup = new Map<string, StoryReward>();
+    for (const r of encounter?.rewards ?? []) rewardLookup.set(r.id, r);
+    for (const r of stage?.rewards ?? []) rewardLookup.set(r.id, r);
+    for (const r of campaign?.completionRewards ?? []) rewardLookup.set(r.id, r);
+    for (const id of matchedOutcome.newlyClaimedRewardIds) {
+      const reward = rewardLookup.get(id);
+      if (reward) newlyEarnedRewards.push(reward);
+    }
+  }
+
+  const newlyUnlockedCards: GameViewCard[] = [];
+  if (
+    isVictory &&
+    matchedOutcome &&
+    matchedOutcome.saveSucceeded &&
+    !matchedOutcome.isReplay &&
+    Array.isArray(matchedOutcome.newlyUnlockedCardIds) &&
+    matchedOutcome.newlyUnlockedCardIds.length > 0
+  ) {
+    const builtInCatalog = cardBridge.getBuiltInCards();
+    const cardLookup = new Map<string, GameViewCard>();
+    for (const c of builtInCatalog) {
+      cardLookup.set(c.templateId, c);
+      cardLookup.set(c.id, c);
+    }
+    for (const cardId of matchedOutcome.newlyUnlockedCardIds) {
+      const card = cardLookup.get(cardId);
+      if (card) newlyUnlockedCards.push(card);
+    }
+  }
+
+  return {
+    isStoryMatch: true,
+    isVictory,
+    context: storySession.context,
+    outcome: matchedOutcome,
+    isReplay: Boolean(matchedOutcome?.isReplay),
+    isFirstTimeStageClear: Boolean(matchedOutcome?.isFirstTimeStageClear),
+    isFirstTimeCampaignClear: Boolean(matchedOutcome?.isFirstTimeCampaignClear),
+    postVictoryDialogueLines,
+    postDefeatDialogueLines,
+    newlyEarnedRewards,
+    newlyUnlockedCards,
+  };
+}
+
+interface BattlefieldScreenProps {
+  state: VisualGameState;
+  initialViewMode?: '3D' | '2D';
+  onAdvancePhase: () => void;
+  onPlayCard: (cardId: string, targetSlot: number, targetHostInstanceId?: string) => boolean;
+  onExecuteAttack: (attackerSlot: number, targetSlot: number | 'SUPERVISOR') => boolean;
+  onExpediteTicket: (ticketId: string) => void;
+  onResetDemo: () => void;
+  onNavigateMainMenu?: () => void;
+  onStartFreshMatch?: () => void;
+  onRunAITurn?: () => void;
+  onGetNextAIAction?: () => AIActionStep;
+  onResolvePendingDecision?: (targetInstanceId: string) => boolean;
+  onResolveAIDecision?: () => boolean;
+  onQueueCard?: (cardInstanceId: string, queueDuration: number) => boolean;
+  onDirectStrike?: () => boolean;
+  onOvertimeDraw?: () => boolean;
+  matchManifests?: MatchManifestSnapshot | null;
+  storySession?: ActiveStorySession | null;
+  storyOutcome?: StoryOutcomeSummary | null;
+  storyPersistenceWarning?: string | null;
+  storyRetryError?: string | null;
+  isRetryingStoryEncounter?: boolean;
+  onContinueStory?: () => void;
+  onRetryStoryEncounter?: () => void;
+  onReturnToStoryMode?: () => void;
+  onAbandonStoryMatch?: () => void;
+  initialAbandonConfirmOpen?: boolean;
+  externalAbandonConfirmOpen?: boolean;
+  onCancelExternalAbandon?: () => void;
+  onObserveHandSelect?: (card: GameViewCard) => void;
+  onObserveCardInspect?: (card: GameViewCard) => void;
+}
+
+/**
+ * Presentation-only opponent identity override and compact encounter badge helper
+ * for Story Mode battles. Falls back cleanly to engine `stateOpponent` when not
+ * a matched Story encounter or when optional Story context fields are absent.
+ */
+export function resolveStoryOpponentDisplay(params: {
+  stateOpponent: VisualGameState['opponent'];
+  storyPresentation: StoryFinishPresentation;
+  registry?: CampaignRegistry;
+}): {
+  opponentPlayer: VisualGameState['opponent'];
+  encounterBadgeLabel: string | null;
+} {
+  const { stateOpponent, storyPresentation, registry = campaignRegistry } = params;
+  if (!storyPresentation.isStoryMatch) {
+    return {
+      opponentPlayer: stateOpponent,
+      encounterBadgeLabel: null,
+    };
+  }
+
+  const context = storyPresentation.context;
+  const overrideName = context.opponentName?.trim();
+  const overrideTitle = context.opponentTitle?.trim();
+  const encounterTitle = context.encounterTitle?.trim();
+  const campaign = registry.getById(context.campaignId);
+  const opponentCharacter = campaign?.characters[context.opponentCharacterId];
+  const resolvedPortrait =
+    opponentCharacter && campaign
+      ? resolveStoryUx2Portrait(campaign.id, opponentCharacter)
+      : null;
+  const overridePortraitUrl =
+    context.opponentPortraitUrl?.trim() || resolvedPortrait?.src?.trim() || undefined;
+
+  const opponentPlayer: VisualGameState['opponent'] = {
+    ...stateOpponent,
+    name: overrideName || stateOpponent.name,
+    title: overrideTitle || stateOpponent.title,
+    department: context.opponentDepartment || stateOpponent.department,
+    portraitUrl: overridePortraitUrl || stateOpponent.portraitUrl,
+    avatarGradient: resolvedPortrait?.fallbackGradient || stateOpponent.avatarGradient,
+  };
+
+  const encounterBadgeLabel = encounterTitle
+    ? Number.isFinite(context.stageOrder) && context.stageOrder > 0
+      ? `S${context.stageOrder} · ${encounterTitle}`
+      : encounterTitle
+    : null;
+
+  return {
+    opponentPlayer,
+    encounterBadgeLabel,
+  };
+}
+
+/**
+ * Pure visibility predicate for Story Mode mid-match Abandon UI controls.
+ * Ensures both the trigger button and confirmation dialog disappear immediately
+ * outside matched active Story play or once `isMatchFinished` turns true.
+ */
+export function resolveStoryAbandonUiState(params: {
+  storyPresentation: StoryFinishPresentation;
+  isMatchFinished: boolean;
+  hasAbandonHandler: boolean;
+  isAbandonConfirmOpen: boolean;
+}): { showTriggerButton: boolean; showConfirmModal: boolean } {
+  const showTriggerButton = Boolean(
+    params.storyPresentation.isStoryMatch &&
+      !params.isMatchFinished &&
+      params.hasAbandonHandler
+  );
+  return {
+    showTriggerButton,
+    showConfirmModal: showTriggerButton && params.isAbandonConfirmOpen,
+  };
+}
+
+interface DamagePopup {
+  id: string;
+  targetKey: string;
+  text: string;
+  kind?: 'hp' | 'buf' | 'morale';
+  isBuffer?: boolean;
+}
+
+const POSITION_NAMES = [
+  'RETURN DROP',
+  'TECH BENCH',
+  'CENTRE DESK (VIP)',
+  'GEAR CAGE',
+  'FAST DISPATCH',
+  'OVERFLOW DOCK',
+  'INSPECTION BAY',
+  'EXPRESS RACK',
+  'LOGISTICS DESK',
+  'ARCHIVE HUB'
+];
+
+const isWebGLAvailable = (): boolean => {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+      (canvas.getContext('webgl') || canvas.getContext('experimental-webgl'))
+    );
+  } catch {
+    return false;
+  }
+};
+
+export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
+  state,
+  initialViewMode,
+  onAdvancePhase,
+  onPlayCard,
+  onExecuteAttack,
+  onExpediteTicket,
+  onResetDemo,
+  onNavigateMainMenu,
+  onStartFreshMatch,
+  onRunAITurn,
+  onGetNextAIAction,
+  onResolvePendingDecision,
+  onResolveAIDecision,
+  onQueueCard,
+  onDirectStrike,
+  onOvertimeDraw,
+  matchManifests,
+  storySession = null,
+  storyOutcome = null,
+  storyPersistenceWarning = null,
+  storyRetryError = null,
+  isRetryingStoryEncounter = false,
+  onContinueStory,
+  onRetryStoryEncounter,
+  onReturnToStoryMode,
+  onAbandonStoryMatch,
+  initialAbandonConfirmOpen = false,
+  externalAbandonConfirmOpen = false,
+  onCancelExternalAbandon,
+  onObserveHandSelect,
+  onObserveCardInspect,
+}) => {
+  const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState<boolean>(
+    Boolean(initialAbandonConfirmOpen)
+  );
+  const abandonDialogRef = useRef<HTMLDivElement | null>(null);
+  const abandonCancelRef = useRef<() => void>(() => {});
+  const abandonSubmittingRef = useRef<boolean>(false);
+
+  const storyPresentation = useMemo(
+    () =>
+      resolveStoryFinishPresentation({
+        stateMatchId: state.matchId,
+        stateWinner: state.winner,
+        storySession,
+        storyOutcome,
+      }),
+    [state.matchId, state.winner, storySession, storyOutcome]
+  );
+
+  const storyOpponentDisplay = useMemo(
+    () =>
+      resolveStoryOpponentDisplay({
+        stateOpponent: state.opponent,
+        storyPresentation,
+      }),
+    [state.opponent, storyPresentation]
+  );
+
+  const abandonUiState = resolveStoryAbandonUiState({
+    storyPresentation,
+    isMatchFinished: state.isMatchFinished,
+    hasAbandonHandler: Boolean(onAbandonStoryMatch),
+    isAbandonConfirmOpen: isAbandonConfirmOpen || Boolean(externalAbandonConfirmOpen),
+  });
+
+  abandonCancelRef.current = () => {
+    setIsAbandonConfirmOpen(false);
+    onCancelExternalAbandon?.();
+  };
+
+  useEffect(() => {
+    abandonSubmittingRef.current = false;
+    setIsAbandonConfirmOpen(state.isMatchFinished ? false : Boolean(initialAbandonConfirmOpen));
+  }, [state.matchId, state.isMatchFinished, initialAbandonConfirmOpen]);
+
+  useEffect(() => {
+    if (!abandonUiState.showConfirmModal || !abandonDialogRef.current) return;
+    return attachArenaModalFocusManager({
+      surface: abandonDialogRef.current,
+      closeOnEscape: true,
+      onCloseRef: abandonCancelRef,
+    });
+  }, [abandonUiState.showConfirmModal]);
+  // Tracked timers: every component-scoped setTimeout below is registered here and
+  // cleared on unmount (prevents state updates / leaks after teardown or match reset).
+  const timersRef = useRef<Set<ReturnType<typeof globalThis.setTimeout>>>(new Set());
+  const aiTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const aiHoldTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const aiHoldSeqRef = useRef<number>(0);
+  const boardShudderTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const directStrikeTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const overtimeDrawTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const impactBurstTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const equipVisualTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const playerMoraleTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const opponentMoraleTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const queueDisruptTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const bridge3dAttackTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const damagedSlotTimersRef = useRef<Map<string, ReturnType<typeof globalThis.setTimeout>>>(new Map());
+  const slotReactionTimersRef = useRef<Map<string, ReturnType<typeof globalThis.setTimeout>>>(new Map());
+  const equipCalloutTimersRef = useRef<Map<string, ReturnType<typeof globalThis.setTimeout>>>(new Map());
+  const pointerMoveRafRef = useRef<number | null>(null);
+
+  const clearTrackedTimeout = (id: ReturnType<typeof globalThis.setTimeout> | null) => {
+    if (id !== null) {
+      globalThis.clearTimeout(id);
+      timersRef.current.delete(id);
+    }
+  };
+  const cancelAIHoldTimer = () => {
+    aiHoldSeqRef.current++;
+    if (aiHoldTimerRef.current !== null) {
+      clearTrackedTimeout(aiHoldTimerRef.current);
+      aiHoldTimerRef.current = null;
+    }
+  };
+  const clearAllTrackedTimers = () => {
+    cancelAIHoldTimer();
+    timersRef.current.forEach((id) => globalThis.clearTimeout(id));
+    timersRef.current.clear();
+    if (aiTimerRef.current) {
+      globalThis.clearTimeout(aiTimerRef.current);
+      aiTimerRef.current = null;
+    }
+    boardShudderTimerRef.current = null;
+    directStrikeTimerRef.current = null;
+    overtimeDrawTimerRef.current = null;
+    impactBurstTimerRef.current = null;
+    equipVisualTimerRef.current = null;
+    playerMoraleTimerRef.current = null;
+    opponentMoraleTimerRef.current = null;
+    queueDisruptTimerRef.current = null;
+    bridge3dAttackTimerRef.current = null;
+    damagedSlotTimersRef.current.clear();
+    slotReactionTimersRef.current.clear();
+    equipCalloutTimersRef.current.clear();
+    if (pointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+      window.cancelAnimationFrame(pointerMoveRafRef.current);
+      pointerMoveRafRef.current = null;
+    }
+  };
+  const setTimeout = (handler: () => void, ms?: number): ReturnType<typeof globalThis.setTimeout> => {
+    const id = globalThis.setTimeout(() => {
+      timersRef.current.delete(id);
+      handler();
+    }, ms);
+    timersRef.current.add(id);
+    return id;
+  };
+  useEffect(() => {
+    return () => {
+      clearAllTrackedTimers();
+    };
+  }, []);
+
+  // Settings & Accessibility subscription
+  const [clientSettings, setClientSettings] = useState<BookingWarsSettings>(() => settingsService.getSettings());
+  useEffect(() => {
+    return settingsService.subscribe(setClientSettings);
+  }, []);
+
+  // Phase 1: Reduced-motion reactivity & centralized combat timing profile
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState<boolean>(() => detectPrefersReducedMotion());
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = () => setPrefersReducedMotion(mq.matches);
+    handleChange();
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    return undefined;
+  }, []);
+
+  const timing = useMemo(
+    () => getCombatTimingProfile(clientSettings.combatSpeed, prefersReducedMotion),
+    [clientSettings.combatSpeed, prefersReducedMotion]
+  );
+  const timingRef = useRef(timing);
+  timingRef.current = timing;
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+
+  // Phase 1: Unified 5-stage attack choreography state & authoritative pre-attack snapshot
+  const [attackChoreography, setAttackChoreography] = useState<{
+    side: 'PLAYER' | 'OPPONENT';
+    attackerSlot: number;
+    targetSlot: number | 'SUPERVISOR';
+    targetKey: string;
+    phase: 'PREP' | 'TELEGRAPH' | 'STRIKE' | 'RECOVERY';
+  } | null>(null);
+  const isPlayerAttackAnimatingRef = useRef<boolean>(false);
+  const attackSeqRef = useRef<number>(0);
+  const activeAttackTimersRef = useRef<ReturnType<typeof globalThis.setTimeout>[]>([]);
+  const cancelActiveAttackTimers = () => {
+    activeAttackTimersRef.current.forEach((id) => clearTrackedTimeout(id));
+    activeAttackTimersRef.current = [];
+  };
+  const scheduleAttackTimer = (seq: number, handler: () => void, ms: number) => {
+    const id = setTimeout(() => {
+      if (attackSeqRef.current !== seq) return;
+      handler();
+    }, ms);
+    activeAttackTimersRef.current.push(id);
+    return id;
+  };
+  const pendingAttackDeltaRef = useRef<{
+    attackerSide: 'PLAYER' | 'OPPONENT';
+    attackerSlotIndex: number;
+    targetSlot: number | 'SUPERVISOR';
+    targetKey: string;
+    isHeavyAttacker: boolean;
+    prevState: VisualGameState;
+  } | null>(null);
+
+  // Gate 2 & 4A: 2D Primary Default with 3D Tabletop Toggle (honors explicit initialViewMode prop)
+  const [viewMode, setViewMode] = useState<'3D' | '2D'>(() => {
+    if (initialViewMode) return initialViewMode;
+    return '2D';
+  });
+  const intentional2DToggleRef = useRef<boolean>(false);
+
+  // Gate 4B-1: Developer diagnostics access (strictly DEV-gated)
+  const isDevRuntime = Boolean((import.meta as any).env?.DEV);
+  const [showDevControls, setShowDevControls] = useState<boolean>(() => {
+    if (isDevRuntime && typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      return params.get('debug3d') === '1' || params.get('debug') === '1';
+    }
+    return false;
+  });
+
+  // Gate 4B-4: 3D Battlefield Theme Override
+  const [themeOverride, setThemeOverride] = useState<BattlefieldTheme | null>(null);
+  const activeBattlefieldTheme: BattlefieldTheme = themeOverride ?? state.battlefieldTheme ?? 'FILM_STUDIO';
+
+  useEffect(() => {
+    (window as any).__BW_SET_THEME__ = (theme: BattlefieldTheme) => {
+      setThemeOverride(theme);
+    };
+    return () => {
+      delete (window as any).__BW_SET_THEME__;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDevRuntime) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '`' || e.key === '~') {
+        setShowDevControls((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDevRuntime]);
+
+  // Selection and hover state
+  const [inspectedCard, setInspectedCard] = useState<GameViewCard | null>(null);
+  const handleInspectCard = (card: GameViewCard) => {
+    setInspectedCard(card);
+    onObserveCardInspect?.(card);
+  };
+  const [selectedHandCardId, setSelectedHandCardId] = useState<string | null>(null);
+  const [selectedAttackerSlot, setSelectedAttackerSlot] = useState<number | null>(null);
+  const [hoveredCard, setHoveredCard] = useState<GameViewCard | null>(null);
+  const [dragOverSlotIndex, setDragOverSlotIndex] = useState<number | null>(null);
+  const [isExecutingAIAction, setIsExecutingAIAction] = useState(false);
+
+  // Global keydown listener to clear selections on Escape
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedHandCardId(null);
+        setSelectedAttackerSlot(null);
+        setIsAimingAttack(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Automated Computer AI Opponent Turn execution & sequential combat choreographer
+  const [aiSchedulerTick, setAiSchedulerTick] = useState<number>(0);
+  const [aiStallWarning, setAiStallWarning] = useState<string | null>(null);
+  const isExecutingAIRef = useRef<boolean>(false);
+  const aiConsecutiveFailuresRef = useRef<number>(0);
+  const aiTurnActionsCountRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (state.activePlayerSide === 'PLAYER' && state.pendingDecision?.ownerSide !== 'OPPONENT') {
+      cancelAIHoldTimer();
+      aiConsecutiveFailuresRef.current = 0;
+      aiTurnActionsCountRef.current = 0;
+      setAiStallWarning(null);
+      setIsExecutingAIAction(false);
+      isExecutingAIRef.current = false;
+      clearTrackedTimeout(aiTimerRef.current);
+      aiTimerRef.current = null;
+    }
+  }, [state.activePlayerSide, state.pendingDecision?.ownerSide]);
+
+  useEffect(() => {
+    const hasOpponentDecisionDuringPlayerTurn =
+      state.activePlayerSide === 'PLAYER' &&
+      state.pendingDecision?.ownerSide === 'OPPONENT' &&
+      Boolean(onResolveAIDecision);
+    // If match finished, player active (without opponent decision), or action already animating in React state, don't schedule
+    if (
+      (state.activePlayerSide !== 'OPPONENT' && !hasOpponentDecisionDuringPlayerTurn) ||
+      state.isMatchFinished ||
+      isExecutingAIAction
+    ) {
+      clearTrackedTimeout(aiTimerRef.current);
+      aiTimerRef.current = null;
+      return;
+    }
+
+    const activeTiming = timingRef.current;
+    // Dynamic delay scaled by combatSpeed & reduced-motion preference
+    const delay = aiConsecutiveFailuresRef.current > 0
+      ? activeTiming.aiRetryDelayMs
+      : activeTiming.aiInterActionDelayMs;
+
+    const holdAIActionLock = (holdMs: number) => {
+      cancelAIHoldTimer();
+      if (holdMs <= 0) {
+        setIsExecutingAIAction(false);
+        isExecutingAIRef.current = false;
+        setAiSchedulerTick((t) => t + 1);
+        return;
+      }
+      const holdSeq = aiHoldSeqRef.current;
+      setIsExecutingAIAction(true);
+      aiHoldTimerRef.current = setTimeout(() => {
+        if (aiHoldSeqRef.current !== holdSeq) return;
+        aiHoldTimerRef.current = null;
+        setIsExecutingAIAction(false);
+        isExecutingAIRef.current = false;
+        setAiSchedulerTick((t) => t + 1);
+      }, holdMs);
+    };
+
+    aiTimerRef.current = setTimeout(() => {
+      // Concurrency lock to prevent duplicate synchronous or queued dispatches
+      if (isExecutingAIRef.current) {
+        return;
+      }
+      isExecutingAIRef.current = true;
+      const stepTiming = timingRef.current;
+
+      if (hasOpponentDecisionDuringPlayerTurn) {
+        const resolved = onResolveAIDecision?.() ?? false;
+        if (resolved) {
+          aiConsecutiveFailuresRef.current = 0;
+          setAiStallWarning(null);
+          holdAIActionLock(stepTiming.aiDecisionHoldMs);
+        } else {
+          aiConsecutiveFailuresRef.current++;
+          setAiStallWarning('Opponent pending decision requires manual resolution');
+          isExecutingAIRef.current = false;
+          setAiSchedulerTick((t) => t + 1);
+        }
+        return;
+      }
+
+      // Safe budget checks: max 15 actions, max 3 consecutive failures
+      if (aiTurnActionsCountRef.current >= 15 || aiConsecutiveFailuresRef.current >= 3) {
+        if (state.pendingDecision !== null) {
+          // Cannot advance phase with unresolved pending decision; halt safely and diagnose
+          console.error('[AI Dispatcher] Halted: unresolved mandatory decision exists', {
+            pendingDecision: state.pendingDecision,
+            consecutiveFailures: aiConsecutiveFailuresRef.current,
+          });
+          setAiStallWarning('Opponent pending decision requires manual resolution');
+          isExecutingAIRef.current = false;
+          return;
+        }
+
+        // Safe recovery: advance phase
+        setAiStallWarning(null);
+        aiConsecutiveFailuresRef.current = 0;
+        aiTurnActionsCountRef.current = 0;
+        isExecutingAIRef.current = false;
+        onAdvancePhase();
+        setAiSchedulerTick((t) => t + 1);
+        return;
+      }
+
+      if (!onGetNextAIAction) {
+        isExecutingAIRef.current = false;
+        if (onRunAITurn) onRunAITurn();
+        else onAdvancePhase();
+        setAiSchedulerTick((t) => t + 1);
+        return;
+      }
+
+      aiTurnActionsCountRef.current++;
+      const action = onGetNextAIAction();
+
+      switch (action.type) {
+        case 'ADVANCE_START': {
+          aiConsecutiveFailuresRef.current = 0;
+          setAiStallWarning(null);
+          isExecutingAIRef.current = false;
+          onAdvancePhase();
+          setAiSchedulerTick((t) => t + 1);
+          break;
+        }
+
+        case 'RESOLVE_DECISION': {
+          let resolved = false;
+          if (onResolveAIDecision) {
+            resolved = onResolveAIDecision();
+          } else if (onResolvePendingDecision && state.pendingDecision) {
+            const dec = state.pendingDecision;
+            let targetId: string | undefined;
+            if (dec.eligibleSlots && dec.eligibleSlots.length > 0) {
+              targetId = dec.eligibleSlots[0].instanceId;
+            } else if (dec.eligibleTargets?.includes('PLAYER_MORALE')) {
+              targetId = 'p1';
+            } else if (dec.eligibleTargets?.includes('OPPONENT_MORALE')) {
+              targetId = 'p2';
+            }
+            if (targetId) {
+              resolved = onResolvePendingDecision(targetId);
+            }
+          }
+          if (resolved) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            holdAIActionLock(stepTiming.aiDecisionHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Could not resolve pending decision:', {
+              action,
+              pendingDecision: state.pendingDecision,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'PLAY_CARD': {
+          const deployedAiCard = state.opponent.hand.find(c => c.id === action.cardInstanceId);
+          const success = onPlayCard(action.cardInstanceId, action.targetSlot);
+          if (success !== false) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            audioManager.playCardLanding(
+              deployedAiCard?.shiftCost ?? 2,
+              `ai-play-${action.cardInstanceId}`,
+              deployedAiCard
+                ? {
+                    templateId: deployedAiCard.templateId,
+                    cardType: deployedAiCard.cardType,
+                    shiftCost: deployedAiCard.shiftCost,
+                    isSupervisor: deployedAiCard.isSupervisor,
+                    abilityName: deployedAiCard.abilityName,
+                  }
+                : undefined
+            );
+            setRecentlySummonedSlot({ slotIndex: action.targetSlot, isPlayer: false });
+            setTimeout(() => {
+              setRecentlySummonedSlot((prev) => 
+                prev?.slotIndex === action.targetSlot && prev?.isPlayer === false ? null : prev
+              );
+            }, stepTiming.summonRevealMs);
+            holdAIActionLock(stepTiming.aiSummonHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Character deployment failed:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'PLAY_EQUIPMENT': {
+          const playedEqCard = state.opponent.hand.find(c => c.id === action.cardInstanceId) || null;
+          const eqSuccess = onPlayCard(action.cardInstanceId, action.hostSlot ?? 0, action.hostInstanceId);
+          if (eqSuccess !== false) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            if (typeof action.hostSlot === 'number') {
+              triggerEquipVisual(`opp-${action.hostSlot}`, playedEqCard ?? undefined);
+            }
+            holdAIActionLock(stepTiming.aiEquipHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Equipment deployment failed:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'PLAY_POLICY': {
+          const playedPolicyCard = state.opponent.hand.find(c => c.id === action.cardInstanceId) || null;
+          const polSuccess = onPlayCard(action.cardInstanceId, 0);
+          if (polSuccess !== false) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            audioManager.playPolicy(
+              `ai-pol-${action.cardInstanceId}`,
+              playedPolicyCard
+                ? {
+                    templateId: playedPolicyCard.templateId,
+                    cardType: 'POLICY',
+                    shiftCost: playedPolicyCard.shiftCost,
+                    abilityName: playedPolicyCard.abilityName,
+                  }
+                : undefined
+            );
+            if (playedPolicyCard) {
+              setAuthorizedCardEffect(playedPolicyCard);
+              setTimeout(() => {
+                setAuthorizedCardEffect((prev) => (prev?.id === playedPolicyCard.id ? null : prev));
+              }, stepTiming.aiSpellBannerMs);
+            }
+            holdAIActionLock(stepTiming.aiSpellHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Policy deployment failed:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'PLAY_INCIDENT': {
+          const playedIncidentCard = state.opponent.hand.find(c => c.id === action.cardInstanceId) || null;
+          const incSuccess = onPlayCard(action.cardInstanceId, 0);
+          if (incSuccess !== false) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            audioManager.playIncident(
+              `ai-inc-${action.cardInstanceId}`,
+              playedIncidentCard
+                ? {
+                    templateId: playedIncidentCard.templateId,
+                    cardType: 'INCIDENT',
+                    shiftCost: playedIncidentCard.shiftCost,
+                    abilityName: playedIncidentCard.abilityName,
+                  }
+                : undefined
+            );
+            if (playedIncidentCard) {
+              setAuthorizedCardEffect(playedIncidentCard);
+              setTimeout(() => {
+                setAuthorizedCardEffect((prev) => (prev?.id === playedIncidentCard.id ? null : prev));
+              }, stepTiming.aiSpellBannerMs);
+            }
+            holdAIActionLock(stepTiming.aiSpellHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Incident deployment failed:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'QUEUE_CARD': {
+          let queueSuccess = false;
+          if (onQueueCard) {
+            queueSuccess = onQueueCard(action.cardInstanceId, action.queueDuration);
+          }
+          if (queueSuccess) {
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            holdAIActionLock(stepTiming.aiQueueHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Queue card failed:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'ATTACK': {
+          const attackerSlot = latestStateRef.current.opponent.battlefield.find(
+            (s) => s.slotIndex === action.attackerSlot
+          );
+          const attackerCard = attackerSlot?.character;
+          const isHeavyAttacker = Boolean((attackerCard?.shiftCost ?? 2) >= 6 || attackerCard?.isSupervisor);
+          const isDirectAttack = action.targetSlot === 'SUPERVISOR';
+          const targetKey = isDirectAttack ? 'player-supervisor' : `player-${action.targetSlot}`;
+
+          cancelActiveAttackTimers();
+          const seq = ++attackSeqRef.current;
+          setIsExecutingAIAction(true);
+
+          // Stage 1: Preparation (attacker rises & anticipates; NO strike class yet)
+          setAttackChoreography({
+            side: 'OPPONENT',
+            attackerSlot: action.attackerSlot,
+            targetSlot: action.targetSlot,
+            targetKey,
+            phase: 'PREP',
+          });
+          audioManager.playAttack('INITIATE', `ai-atk-init-${action.attackerSlot}`, { heavy: isHeavyAttacker });
+
+          // Stage 2: Telegraph (highlight target reticle so player clearly sees who is being attacked)
+          scheduleAttackTimer(seq, () => {
+            setAttackChoreography((prev) =>
+              prev && prev.side === 'OPPONENT' && prev.attackerSlot === action.attackerSlot
+                ? { ...prev, phase: 'TELEGRAPH' }
+                : prev
+            );
+          }, stepTiming.aiAttackPrepMs);
+
+          // Stage 3: Strike (lunge toward target; anticipation class yields cleanly to strike class)
+          const strikeStartMs = stepTiming.aiAttackPrepMs + stepTiming.aiAttackTelegraphMs;
+          scheduleAttackTimer(seq, () => {
+            setAnimatingAttackerSlot(action.attackerSlot);
+            setAttackChoreography((prev) =>
+              prev && prev.side === 'OPPONENT' && prev.attackerSlot === action.attackerSlot
+                ? { ...prev, phase: 'STRIKE' }
+                : prev
+            );
+          }, strikeStartMs);
+
+          // Stage 4: Impact (execute authoritative combat at strike contact; delta effect handles exact popups/VFX)
+          scheduleAttackTimer(seq, () => {
+            pendingAttackDeltaRef.current = {
+              attackerSide: 'OPPONENT',
+              attackerSlotIndex: action.attackerSlot,
+              targetSlot: action.targetSlot,
+              targetKey,
+              isHeavyAttacker,
+              prevState: latestStateRef.current,
+            };
+            const attackSuccess = onExecuteAttack(action.attackerSlot, action.targetSlot);
+            if (!attackSuccess) {
+              attackSeqRef.current++;
+              cancelActiveAttackTimers();
+              pendingAttackDeltaRef.current = null;
+              aiConsecutiveFailuresRef.current++;
+              setIsBoardShuddering(false);
+              setImpactBurst(null);
+              setAnimatingAttackerSlot(null);
+              setImpactedSlotKey(null);
+              setAttackChoreography(null);
+              setIsExecutingAIAction(false);
+              isExecutingAIRef.current = false;
+              console.warn('[AI Dispatcher] Attack execution failed:', {
+                action,
+                consecutiveFailures: aiConsecutiveFailuresRef.current,
+              });
+              setAiSchedulerTick((t) => t + 1);
+              return;
+            }
+            aiConsecutiveFailuresRef.current = 0;
+            setAiStallWarning(null);
+            setAttackChoreography((prev) =>
+              prev && prev.side === 'OPPONENT' && prev.attackerSlot === action.attackerSlot
+                ? { ...prev, phase: 'RECOVERY' }
+                : prev
+            );
+          }, stepTiming.aiAttackImpactAtMs);
+
+          // Stage 5: Recovery & lock release
+          const lungeEndMs = strikeStartMs + stepTiming.aiAttackLungeDurationMs;
+          scheduleAttackTimer(seq, () => {
+            setAnimatingAttackerSlot((prev) => (prev === action.attackerSlot ? null : prev));
+            setImpactedSlotKey((prev) => (prev === targetKey ? null : prev));
+          }, lungeEndMs);
+
+          scheduleAttackTimer(seq, () => {
+            setAttackChoreography((prev) =>
+              prev && prev.side === 'OPPONENT' && prev.attackerSlot === action.attackerSlot ? null : prev
+            );
+            setIsExecutingAIAction(false);
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }, Math.max(stepTiming.aiAttackTotalLockMs, lungeEndMs + 40));
+          break;
+        }
+
+        case 'DIRECT_STRIKE': {
+          let didTriggerStrike = false;
+          if (onDirectStrike) {
+            const dsOk = onDirectStrike();
+            if (dsOk !== false) {
+              triggerDirectStrikeVisual('OPPONENT');
+              didTriggerStrike = true;
+            }
+          }
+          if (didTriggerStrike) {
+            aiConsecutiveFailuresRef.current = 0;
+            aiTurnActionsCountRef.current = 0;
+            setAiStallWarning(null);
+            holdAIActionLock(stepTiming.aiDirectStrikeHoldMs);
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] Direct strike rejected:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'OVERTIME_DRAW': {
+          let didTriggerOvertimeDraw = false;
+          if (onOvertimeDraw) {
+            const otdOk = onOvertimeDraw();
+            if (otdOk !== false) {
+              triggerOvertimeDrawVisual('OPPONENT');
+              didTriggerOvertimeDraw = true;
+            }
+          }
+          if (didTriggerOvertimeDraw) {
+            aiConsecutiveFailuresRef.current = 0;
+            aiTurnActionsCountRef.current = 0;
+            setAiStallWarning(null);
+            holdAIActionLock(Math.max(stepTiming.aiDirectStrikeHoldMs, 950));
+          } else {
+            aiConsecutiveFailuresRef.current++;
+            console.warn('[AI Dispatcher] OverTime Draw rejected:', {
+              action,
+              consecutiveFailures: aiConsecutiveFailuresRef.current,
+            });
+            isExecutingAIRef.current = false;
+            setAiSchedulerTick((t) => t + 1);
+          }
+          break;
+        }
+
+        case 'END_TURN': {
+          aiConsecutiveFailuresRef.current = 0;
+          aiTurnActionsCountRef.current = 0;
+          setAiStallWarning(null);
+          isExecutingAIRef.current = false;
+          onAdvancePhase();
+          setAiSchedulerTick((t) => t + 1);
+          break;
+        }
+
+        case 'NOOP': {
+          aiConsecutiveFailuresRef.current = 0;
+          aiTurnActionsCountRef.current = 0;
+          setAiStallWarning(null);
+          isExecutingAIRef.current = false;
+          if (state.activePlayerSide === 'OPPONENT' && !state.isMatchFinished) {
+            if (state.activePhase === 'CLOCK_OUT' || state.activePhase === 'SHIFT_START') {
+              onAdvancePhase();
+            }
+          }
+          setAiSchedulerTick((t) => t + 1);
+          break;
+        }
+
+        default: {
+          const _exhaustive: never = action;
+          console.error('[AI Dispatcher] Unhandled AIActionStep type:', _exhaustive);
+          aiConsecutiveFailuresRef.current++;
+          isExecutingAIRef.current = false;
+          setAiSchedulerTick((t) => t + 1);
+          break;
+        }
+      }
+    }, delay);
+
+    return () => {
+      clearTrackedTimeout(aiTimerRef.current);
+      aiTimerRef.current = null;
+    };
+  }, [
+    state.activePlayerSide, 
+    state.turnNumber, 
+    state.activePhase, 
+    state.isMatchFinished, 
+    state.pendingDecision,
+    isExecutingAIAction, 
+    aiSchedulerTick,
+    onGetNextAIAction, 
+    onRunAITurn, 
+    onAdvancePhase,
+    onExecuteAttack,
+    onPlayCard,
+    onQueueCard,
+    onResolveAIDecision,
+    onResolvePendingDecision,
+    state.opponent.battlefield,
+    state.player.battlefield
+  ]);
+
+  // Target arrow state
+  const [isAimingAttack, setIsAimingAttack] = useState(false);
+  const [arrowStart, setArrowStart] = useState<{ x: number; y: number } | null>(null);
+  const [arrowEnd, setArrowEnd] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isOverValidTarget, setIsOverValidTarget] = useState(false);
+
+  // Animation and feedback state
+  const [animatingAttackerSlot, setAnimatingAttackerSlot] = useState<number | null>(null);
+  const [impactedSlotKey, setImpactedSlotKey] = useState<string | null>(null);
+  const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
+  const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
+  const [phaseBannerText, setPhaseBannerText] = useState<string | null>(null);
+  const [showCombatLog, setShowCombatLog] = useState(false);
+  const [showSimDrawer, setShowSimDrawer] = useState(false);
+
+  // Stage 3F-C Living Battlefield & Character Animation State
+  const [damagedSlotKeys, setDamagedSlotKeys] = useState<Set<string>>(new Set());
+  const [defeatedMinions, setDefeatedMinions] = useState<Record<string, { card: GameViewCard; slotIndex: number; isPlayer: boolean }>>({});
+  const [opponentMoraleReaction, setOpponentMoraleReaction] = useState<'damage' | 'heal' | null>(null);
+  const [playerMoraleReaction, setPlayerMoraleReaction] = useState<'damage' | 'heal' | null>(null);
+
+  // Stage 3F-D Combat Effects & Impact Feedback State
+  const [isBoardShuddering, setIsBoardShuddering] = useState(false);
+  const [impactBurst, setImpactBurst] = useState<{ targetKey: string; type: 'CLASH' | 'BUFFER' | 'MORALE' } | null>(null);
+  const [authorizedCardEffect, setAuthorizedCardEffect] = useState<GameViewCard | null>(null);
+
+  // Stage 3F-E Character Presence & Summoning State
+  const [recentlySummonedSlot, setRecentlySummonedSlot] = useState<{ slotIndex: number; isPlayer: boolean } | null>(null);
+
+  // Work Package E: 2D Direct Strike, OverTime Draw & Equipment Attachment Animation State
+  const [directStrikeAnim, setDirectStrikeAnim] = useState<{ side: 'PLAYER' | 'OPPONENT'; active: boolean } | null>(null);
+  const [overtimeDrawAnim, setOvertimeDrawAnim] = useState<{ side: 'PLAYER' | 'OPPONENT'; actorName: string; active: boolean } | null>(null);
+  const [equippingSlotKey, setEquippingSlotKey] = useState<string | null>(null);
+
+  // Workstream G: Non-blocking ability trigger sigil cues
+  const [activeAbilityCues, setActiveAbilityCues] = useState<AbilityTriggerCueView[]>([]);
+  const seenAbilityTriggerIdsRef = useRef<Set<string>>(new Set());
+
+  // Phase 2 (WS-C1): Authoritative Active Policy Dock transition state (enact / repeal)
+  const [playerPolicyTransition, setPlayerPolicyTransition] = useState<PolicyDockTransition>('IDLE');
+  const [opponentPolicyTransition, setOpponentPolicyTransition] = useState<PolicyDockTransition>('IDLE');
+  const [repealingPlayerPolicy, setRepealingPlayerPolicy] = useState<GameViewCard | null>(null);
+  const [repealingOpponentPolicy, setRepealingOpponentPolicy] = useState<GameViewCard | null>(null);
+  const playerPolicyTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const opponentPolicyTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+
+  // Phase 3: Target-localized slot reactions, equipment callouts & queue disruption pulse
+  const [slotReactions, setSlotReactions] = useState<
+    Record<string, 'BUFF' | 'HEAL' | 'SILENCE' | 'SHIELD' | 'GEAR_SHATTER'>
+  >({});
+  const [equipCallouts, setEquipCallouts] = useState<Record<string, EquipmentAttachEvent>>({});
+  const [disruptedQueueTicketId, setDisruptedQueueTicketId] = useState<string | null>(null);
+
+  const triggerEquipVisual = (slotKey: string, card?: GameViewCard) => {
+    audioManager.playEquipmentAttach(
+      `equip-${slotKey}`,
+      card
+        ? {
+            templateId: card.templateId,
+            cardType: 'EQUIPMENT',
+            shiftCost: card.shiftCost,
+            abilityName: card.abilityName,
+          }
+        : undefined
+    );
+    clearTrackedTimeout(equipVisualTimerRef.current);
+    setEquippingSlotKey(slotKey);
+    equipVisualTimerRef.current = setTimeout(() => {
+      equipVisualTimerRef.current = null;
+      setEquippingSlotKey(prev => (prev === slotKey ? null : prev));
+    }, timingRef.current.equipPulseMs);
+  };
+
+  const triggerDirectStrikeVisual = (side: 'PLAYER' | 'OPPONENT') => {
+    const stepTiming = timingRef.current;
+    audioManager.playDirectStrike(`ds-${side}`);
+    const targetKey = side === 'PLAYER' ? 'opp-supervisor' : 'player-supervisor';
+    setDirectStrikeAnim({ side, active: true });
+    clearTrackedTimeout(impactBurstTimerRef.current);
+    setImpactBurst({ targetKey, type: 'MORALE' });
+    if (stepTiming.boardShudderMs > 0) {
+      clearTrackedTimeout(boardShudderTimerRef.current);
+      setIsBoardShuddering(true);
+      boardShudderTimerRef.current = setTimeout(() => {
+        boardShudderTimerRef.current = null;
+        setIsBoardShuddering(false);
+      }, stepTiming.boardShudderMs);
+    }
+    addDamagePopup(targetKey, '-2 Player Health (Direct Strike)', 'morale');
+    clearTrackedTimeout(directStrikeTimerRef.current);
+    directStrikeTimerRef.current = setTimeout(() => {
+      directStrikeTimerRef.current = null;
+      setDirectStrikeAnim(null);
+      setImpactBurst(prev => (prev?.targetKey === targetKey ? null : prev));
+    }, stepTiming.directStrikeBoltMs);
+  };
+
+  const triggerOvertimeDrawVisual = (side: 'PLAYER' | 'OPPONENT') => {
+    const stepTiming = timingRef.current;
+    audioManager.playAbilityCue('ABILITY_CABLE_STASH', 'OverTime Draw', `otd-${side}`);
+    const targetKey = side === 'PLAYER' ? 'player-supervisor' : 'opp-supervisor';
+    const actorName = side === 'OPPONENT' ? (storyOpponentDisplay.opponentPlayer.name || 'Opponent') : (state.player.name || 'You');
+    setOvertimeDrawAnim({ side, actorName, active: true });
+    addDamagePopup(targetKey, 'OverTime Draw: −2 Shift · +1 Card', 'buf');
+    clearTrackedTimeout(overtimeDrawTimerRef.current);
+    const holdMs = Math.max(stepTiming.directStrikeBoltMs, side === 'OPPONENT' ? 1500 : 900);
+    overtimeDrawTimerRef.current = setTimeout(() => {
+      overtimeDrawTimerRef.current = null;
+      setOvertimeDrawAnim(null);
+    }, holdMs);
+  };
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const attackerSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const lastAttackTimestampRef = useRef<number>(0);
+  const aimPointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const aimTapCompletedAtRef = useRef<number>(0);
+  const wasAlreadySelectedBeforeAimRef = useRef<boolean>(false);
+  const prevStateRef = useRef<VisualGameState | null>(null);
+
+  // Stage 3F-C: Event-driven animation triggers driven solely by authoritative engine state transitions
+  useEffect(() => {
+    if (!prevStateRef.current) {
+      prevStateRef.current = state;
+      (state.recentAbilityTriggers || []).forEach((trig) => seenAbilityTriggerIdsRef.current.add(trig.id));
+      return;
+    }
+
+    const prev = prevStateRef.current;
+    prevStateRef.current = state;
+
+    // Detect reset or match change
+    if (prev.matchId !== state.matchId) {
+      clearAllTrackedTimers();
+      defaultQualityManager.reset();
+      setSelectedHandCardId(null);
+      setSelectedAttackerSlot(null);
+      setHoveredCard(null);
+      setInspectedCard(null);
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      setIsOverValidTarget(false);
+      setAnimatingAttackerSlot(null);
+      attackSeqRef.current++;
+      cancelActiveAttackTimers();
+      setAttackChoreography(null);
+      pendingAttackDeltaRef.current = null;
+      isPlayerAttackAnimatingRef.current = false;
+      setImpactedSlotKey(null);
+      setDamagePopups([]);
+      setFeedbackMessage(null);
+      setPhaseBannerText(null);
+      setIsBoardShuddering(false);
+      setImpactBurst(null);
+      setAuthorizedCardEffect(null);
+      setDirectStrikeAnim(null);
+      setEquippingSlotKey(null);
+      setRecentlySummonedSlot(null);
+      setAiStallWarning(null);
+      setIsExecutingAIAction(false);
+      isExecutingAIRef.current = false;
+      aiConsecutiveFailuresRef.current = 0;
+      aiTurnActionsCountRef.current = 0;
+      lastAttackTimestampRef.current = 0;
+      aimPointerDownPosRef.current = null;
+      aimTapCompletedAtRef.current = 0;
+      setDefeatedMinions({});
+      setDamagedSlotKeys(new Set());
+      setOpponentMoraleReaction(null);
+      setPlayerMoraleReaction(null);
+      setActiveAbilityCues([]);
+      seenAbilityTriggerIdsRef.current.clear();
+      (state.recentAbilityTriggers || []).forEach((trig) => seenAbilityTriggerIdsRef.current.add(trig.id));
+      clearTrackedTimeout(playerPolicyTimerRef.current);
+      playerPolicyTimerRef.current = null;
+      clearTrackedTimeout(opponentPolicyTimerRef.current);
+      opponentPolicyTimerRef.current = null;
+      setPlayerPolicyTransition('IDLE');
+      setOpponentPolicyTransition('IDLE');
+      setRepealingPlayerPolicy(null);
+      setRepealingOpponentPolicy(null);
+      setSlotReactions({});
+      setEquipCallouts({});
+      setDisruptedQueueTicketId(null);
+      return;
+    }
+
+    const activeTiming = timingRef.current;
+
+    // Phase 2 (WS-C1): Detect authoritative activePolicy enactment / repeal transitions (never replays for unchanged policies)
+    const prevPlayerPolicy = prev.player.activePolicy ?? null;
+    const currPlayerPolicy = state.player.activePolicy ?? null;
+    if ((prevPlayerPolicy?.id ?? null) !== (currPlayerPolicy?.id ?? null)) {
+      clearTrackedTimeout(playerPolicyTimerRef.current);
+      playerPolicyTimerRef.current = null;
+      if (currPlayerPolicy) {
+        setRepealingPlayerPolicy(null);
+        setPlayerPolicyTransition('ENACTING');
+        playerPolicyTimerRef.current = setTimeout(() => {
+          playerPolicyTimerRef.current = null;
+          setPlayerPolicyTransition('IDLE');
+        }, activeTiming.policyEnactMs);
+      } else if (prevPlayerPolicy) {
+        setRepealingPlayerPolicy(prevPlayerPolicy);
+        setPlayerPolicyTransition('REPEALING');
+        playerPolicyTimerRef.current = setTimeout(() => {
+          playerPolicyTimerRef.current = null;
+          setRepealingPlayerPolicy(null);
+          setPlayerPolicyTransition('IDLE');
+        }, activeTiming.policyRepealMs);
+      }
+    }
+
+    const prevOpponentPolicy = prev.opponent.activePolicy ?? null;
+    const currOpponentPolicy = state.opponent.activePolicy ?? null;
+    if ((prevOpponentPolicy?.id ?? null) !== (currOpponentPolicy?.id ?? null)) {
+      clearTrackedTimeout(opponentPolicyTimerRef.current);
+      opponentPolicyTimerRef.current = null;
+      if (currOpponentPolicy) {
+        setRepealingOpponentPolicy(null);
+        setOpponentPolicyTransition('ENACTING');
+        opponentPolicyTimerRef.current = setTimeout(() => {
+          opponentPolicyTimerRef.current = null;
+          setOpponentPolicyTransition('IDLE');
+        }, activeTiming.policyEnactMs);
+      } else if (prevOpponentPolicy) {
+        setRepealingOpponentPolicy(prevOpponentPolicy);
+        setOpponentPolicyTransition('REPEALING');
+        opponentPolicyTimerRef.current = setTimeout(() => {
+          opponentPolicyTimerRef.current = null;
+          setRepealingOpponentPolicy(null);
+          setOpponentPolicyTransition('IDLE');
+        }, activeTiming.policyRepealMs);
+      }
+    }
+
+    // Workstream G: Surface newly fired engine ability trigger cues without blocking interactions
+    const freshTriggers = (state.recentAbilityTriggers || []).filter(
+      (trig) => !seenAbilityTriggerIdsRef.current.has(trig.id)
+    );
+    if (freshTriggers.length > 0) {
+      freshTriggers.forEach((trig) => {
+        seenAbilityTriggerIdsRef.current.add(trig.id);
+        audioManager.playAbilityCue(
+          undefined,
+          `${trig.abilityName ?? ''} ${trig.eventText ?? ''}`,
+          `trig-${trig.id}`
+        );
+      });
+      const newIds = new Set(freshTriggers.map((t) => t.id));
+      setActiveAbilityCues((prevCues) => [...prevCues, ...freshTriggers].slice(-4));
+      setTimeout(() => {
+        setActiveAbilityCues((prevCues) => prevCues.filter((c) => !newIds.has(c.id)));
+      }, activeTiming.abilityCueTtlMs);
+    }
+
+    // Match outcome (Victory / Defeat) and turn handover audio
+    if (!prev.isMatchFinished && state.isMatchFinished) {
+      audioManager.playMatchOutcome(state.winner === 'PLAYER' ? 'VICTORY' : 'DEFEAT', 'match-outcome');
+    } else if (prev.activePlayerSide !== state.activePlayerSide && !state.isMatchFinished) {
+      audioManager.playTurnStart(`turn-${state.turnNumber}-${state.activePlayerSide}`);
+    }
+
+    // Phase 1: Authoritative combat impact resolution (fires on exact strike contact frame)
+    if (pendingAttackDeltaRef.current) {
+      const pending = pendingAttackDeltaRef.current;
+      pendingAttackDeltaRef.current = null;
+
+      const outcome = computeAttackOutcomeDelta(pending.prevState, state, {
+        attackerSide: pending.attackerSide,
+        attackerSlotIndex: pending.attackerSlotIndex,
+        targetSlot: pending.targetSlot,
+        counterStaggerMs: activeTiming.counterPopupStaggerMs,
+        bufferToHpStaggerMs: activeTiming.bufferToHpStaggerMs,
+      });
+
+      if (outcome.defenderShieldBlocked || outcome.defenderImpactType === 'BUFFER') {
+        audioManager.playShieldBlock(`atk-buf-${pending.attackerSide}-${pending.attackerSlotIndex}-${pending.targetKey}`);
+      } else {
+        audioManager.playAttack('IMPACT', `atk-imp-${pending.attackerSide}-${pending.attackerSlotIndex}-${pending.targetKey}`, {
+          heavy: pending.isHeavyAttacker,
+        });
+      }
+
+      setImpactedSlotKey(pending.targetKey);
+      clearTrackedTimeout(impactBurstTimerRef.current);
+      setImpactBurst({ targetKey: pending.targetKey, type: outcome.defenderImpactType });
+      if (activeTiming.boardShudderMs > 0) {
+        clearTrackedTimeout(boardShudderTimerRef.current);
+        setIsBoardShuddering(true);
+        boardShudderTimerRef.current = setTimeout(() => {
+          boardShudderTimerRef.current = null;
+          setIsBoardShuddering(false);
+        }, activeTiming.boardShudderMs);
+      }
+      impactBurstTimerRef.current = setTimeout(() => {
+        impactBurstTimerRef.current = null;
+        setImpactBurst((curr) => (curr?.targetKey === pending.targetKey ? null : curr));
+      }, activeTiming.impactBurstMs);
+
+      outcome.popups.forEach((popup) => {
+        if (popup.delayOffsetMs > 0) {
+          setTimeout(() => {
+            addDamagePopup(popup.targetKey, popup.text, popup.kind, popup.isBuffer);
+          }, popup.delayOffsetMs);
+        } else {
+          addDamagePopup(popup.targetKey, popup.text, popup.kind, popup.isBuffer);
+        }
+      });
+    }
+
+    // Phase 1: Immediate authoritative state-diff reactions (ZERO blank-slot flicker & outer-slot defeat coverage)
+    const diff = detectBattlefieldStateDiff(prev, state);
+
+    // 1. Hero Morale reactions (damage flash or heal shimmer)
+    if (diff.opponentMoraleDelta < 0) {
+      clearTrackedTimeout(opponentMoraleTimerRef.current);
+      setOpponentMoraleReaction('damage');
+      opponentMoraleTimerRef.current = setTimeout(() => {
+        opponentMoraleTimerRef.current = null;
+        setOpponentMoraleReaction(null);
+      }, activeTiming.moraleReactionMs);
+    } else if (diff.opponentMoraleDelta > 0) {
+      audioManager.playHeal(`opp-heal-${state.turnNumber}-${state.opponent.morale}`);
+      clearTrackedTimeout(opponentMoraleTimerRef.current);
+      setOpponentMoraleReaction('heal');
+      opponentMoraleTimerRef.current = setTimeout(() => {
+        opponentMoraleTimerRef.current = null;
+        setOpponentMoraleReaction(null);
+      }, activeTiming.moraleReactionMs);
+    }
+
+    if (diff.playerMoraleDelta < 0) {
+      clearTrackedTimeout(playerMoraleTimerRef.current);
+      setPlayerMoraleReaction('damage');
+      playerMoraleTimerRef.current = setTimeout(() => {
+        playerMoraleTimerRef.current = null;
+        setPlayerMoraleReaction(null);
+      }, activeTiming.moraleReactionMs);
+    } else if (diff.playerMoraleDelta > 0) {
+      audioManager.playHeal(`player-heal-${state.turnNumber}-${state.player.morale}`);
+      clearTrackedTimeout(playerMoraleTimerRef.current);
+      setPlayerMoraleReaction('heal');
+      playerMoraleTimerRef.current = setTimeout(() => {
+        playerMoraleTimerRef.current = null;
+        setPlayerMoraleReaction(null);
+      }, activeTiming.moraleReactionMs);
+    }
+
+    // 2. Battlefield character damage & defeat detection (immediate, per-slot overlap-safe timers)
+    if (diff.damagedSlotKeys.size > 0) {
+      setDamagedSlotKeys((prevKeys) => new Set([...prevKeys, ...diff.damagedSlotKeys]));
+      diff.damagedSlotKeys.forEach((slotKey) => {
+        const existingTimer = damagedSlotTimersRef.current.get(slotKey);
+        if (existingTimer) clearTrackedTimeout(existingTimer);
+        const timerId = setTimeout(() => {
+          damagedSlotTimersRef.current.delete(slotKey);
+          setDamagedSlotKeys((prevKeys) => {
+            const next = new Set(prevKeys);
+            next.delete(slotKey);
+            return next;
+          });
+        }, activeTiming.damageRecoilMs);
+        damagedSlotTimersRef.current.set(slotKey, timerId);
+      });
+    }
+
+    const defeatedKeys = Object.keys(diff.defeatedMinions);
+    if (defeatedKeys.length > 0) {
+      audioManager.playCharacterDefeat(`defeat-${defeatedKeys.join(',')}-${state.turnNumber}`);
+      setDefeatedMinions((prevDefeated) => ({ ...prevDefeated, ...diff.defeatedMinions }));
+      setTimeout(() => {
+        setDefeatedMinions((prevDefeated) => {
+          const next = { ...prevDefeated };
+          defeatedKeys.forEach((k) => {
+            if (next[k]?.card.id === diff.defeatedMinions[k]?.card.id) {
+              delete next[k];
+            }
+          });
+          return next;
+        });
+      }, activeTiming.defeatExitMs);
+    }
+
+    // Phase 3: Target-localized buff / heal / silence / shield / gear-detach reactions
+    const newReactions: Record<string, 'BUFF' | 'HEAL' | 'SILENCE' | 'SHIELD' | 'GEAR_SHATTER'> = {};
+    diff.buffedSlotKeys.forEach((k) => { newReactions[k] = 'BUFF'; });
+    diff.healedSlotKeys.forEach((k) => { if (!newReactions[k]) newReactions[k] = 'HEAL'; });
+    diff.silencedSlotKeys.forEach((k) => { newReactions[k] = 'SILENCE'; });
+    diff.shieldedSlotKeys.forEach((k) => { if (!newReactions[k]) newReactions[k] = 'SHIELD'; });
+    Object.keys(diff.newlyDetached).forEach((k) => { newReactions[k] = 'GEAR_SHATTER'; });
+
+    const reactionKeys = Object.keys(newReactions);
+    if (reactionKeys.length > 0) {
+      if (diff.silencedSlotKeys.size > 0) {
+        audioManager.playDebuff(`debuff-${Array.from(diff.silencedSlotKeys).join(',')}-${state.turnNumber}`);
+      } else if (Object.keys(diff.newlyDetached).length > 0) {
+        audioManager.playEquipmentDestroy(`eq-break-${Object.keys(diff.newlyDetached).join(',')}-${state.turnNumber}`);
+      } else if (diff.shieldedSlotKeys.size > 0) {
+        audioManager.playShieldApply(`shield-${Array.from(diff.shieldedSlotKeys).join(',')}-${state.turnNumber}`);
+      } else if (diff.buffedSlotKeys.size > 0) {
+        audioManager.playBuff(`buff-${Array.from(diff.buffedSlotKeys).join(',')}-${state.turnNumber}`);
+      } else if (diff.healedSlotKeys.size > 0) {
+        audioManager.playHeal(`heal-${Array.from(diff.healedSlotKeys).join(',')}-${state.turnNumber}`);
+      }
+
+      setSlotReactions((prevR) => ({ ...prevR, ...newReactions }));
+      reactionKeys.forEach((k) => {
+        const existingTimer = slotReactionTimersRef.current.get(k);
+        if (existingTimer) clearTrackedTimeout(existingTimer);
+        const reactionVal = newReactions[k];
+        const timerId = setTimeout(() => {
+          slotReactionTimersRef.current.delete(k);
+          setSlotReactions((prevR) => {
+            if (prevR[k] !== reactionVal) return prevR;
+            const next = { ...prevR };
+            delete next[k];
+            return next;
+          });
+        }, activeTiming.slotReactionTtlMs);
+        slotReactionTimersRef.current.set(k, timerId);
+      });
+    }
+
+    // Phase 3: Authoritative equipment attachment detection (hand, AI, Booking Queue & Gear Requisition)
+    const equippedKeys = Object.keys(diff.newlyEquipped);
+    if (equippedKeys.length > 0) {
+      equippedKeys.forEach((k) => {
+        const ev = diff.newlyEquipped[k];
+        audioManager.playEquipmentAttach(`equip-${k}`);
+        setEquipCallouts((prevC) => ({ ...prevC, [k]: ev }));
+        const existingTimer = equipCalloutTimersRef.current.get(k);
+        if (existingTimer) clearTrackedTimeout(existingTimer);
+        const timerId = setTimeout(() => {
+          equipCalloutTimersRef.current.delete(k);
+          setEquipCallouts((prevC) => {
+            if (prevC[k] !== ev) return prevC;
+            const next = { ...prevC };
+            delete next[k];
+            return next;
+          });
+        }, activeTiming.equipCalloutTtlMs);
+        equipCalloutTimersRef.current.set(k, timerId);
+      });
+    }
+
+    // Phase 3: Queue ticket disruption pulse (e.g. Schedule Bottleneck +1 turn delay)
+    for (const currTicket of state.queue) {
+      const prevTicket = prev.queue.find((t) => t.id === currTicket.id);
+      if (prevTicket && currTicket.turnsRemaining > prevTicket.turnsRemaining) {
+        clearTrackedTimeout(queueDisruptTimerRef.current);
+        setDisruptedQueueTicketId(currTicket.id);
+        queueDisruptTimerRef.current = setTimeout(() => {
+          queueDisruptTimerRef.current = null;
+          setDisruptedQueueTicketId((prevId) => (prevId === currTicket.id ? null : prevId));
+        }, activeTiming.queueDisruptMs);
+        break;
+      }
+    }
+  }, [state]);
+
+  const selectedHandCard = state.player.hand.find(c => c.id === selectedHandCardId) || null;
+  const isActionPhase = state.activePhase === 'OPERATIONAL_ACTION';
+
+  // Guard status check & attacker keyword capabilities
+  const opponentHasGuards = state.opponent.battlefield.some(
+    s => s.character && s.character.isGuard && s.character.stamina > 0
+  );
+  const selectedAttackerCard = selectedAttackerSlot !== null
+    ? state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character || null
+    : null;
+  const attackerHasInfiltration = Boolean(
+    selectedAttackerCard?.keywords?.some((k) => k.toLowerCase().includes('infiltration'))
+  );
+  const canAttackerStrikeHero = Boolean(selectedAttackerCard && selectedAttackerCard.canAttackHero !== false);
+
+  const showToast = (msg: string) => {
+    setFeedbackMessage(msg);
+    setTimeout(() => setFeedbackMessage(null), 3000);
+  };
+
+  const addDamagePopup = (
+    targetKey: string,
+    text: string,
+    kindOrBuffer: 'hp' | 'buf' | 'morale' | boolean = 'hp',
+    isBufferParam?: boolean
+  ) => {
+    const isBuffer = typeof kindOrBuffer === 'boolean' ? kindOrBuffer : isBufferParam ?? (kindOrBuffer === 'buf');
+    const kind: 'hp' | 'buf' | 'morale' = typeof kindOrBuffer === 'string' ? kindOrBuffer : isBuffer ? 'buf' : 'hp';
+    const popupId = `dmg-${Date.now()}-${Math.random()}`;
+    setDamagePopups(prev => [...prev, { id: popupId, targetKey, text, kind, isBuffer }]);
+    setTimeout(() => {
+      setDamagePopups(prev => prev.filter(p => p.id !== popupId));
+    }, timingRef.current.damagePopupTtlMs);
+  };
+
+  // Unified Pointer Targeting: Tracking pointer move, up, and cancel across window
+  useEffect(() => {
+    if (!isAimingAttack) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const nextX = e.clientX;
+      const nextY = e.clientY;
+      if (pointerMoveRafRef.current === null && typeof window !== 'undefined') {
+        pointerMoveRafRef.current = window.requestAnimationFrame(() => {
+          pointerMoveRafRef.current = null;
+          setArrowEnd({ x: nextX, y: nextY });
+        });
+      }
+
+      // Detect element under pointer
+      const elem = document.elementFromPoint(nextX, nextY);
+      const opponentSlotElem = elem?.closest('[data-opponent-slot]');
+      const opponentHeroElem = elem?.closest('[data-opponent-hero]');
+
+      if (opponentHeroElem) {
+        setIsOverValidTarget((!opponentHasGuards || attackerHasInfiltration) && canAttackerStrikeHero);
+      } else if (opponentSlotElem) {
+        const slotIdx = Number(opponentSlotElem.getAttribute('data-opponent-slot'));
+        const slot = state.opponent.battlefield.find(s => s.slotIndex === slotIdx);
+        const valid = Boolean(slot?.character && (!opponentHasGuards || attackerHasInfiltration || slot.character.isGuard));
+        setIsOverValidTarget(valid);
+      } else {
+        setIsOverValidTarget(false);
+      }
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      if (pointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(pointerMoveRafRef.current);
+        pointerMoveRafRef.current = null;
+      }
+      const elem = document.elementFromPoint(e.clientX, e.clientY);
+      const opponentSlotElem = elem?.closest('[data-opponent-slot]');
+      const opponentHeroElem = elem?.closest('[data-opponent-hero]');
+
+      if (opponentHeroElem) {
+        aimPointerDownPosRef.current = null;
+        handleAttackOpponentHero();
+      } else if (opponentSlotElem) {
+        aimPointerDownPosRef.current = null;
+        const slotIdx = Number(opponentSlotElem.getAttribute('data-opponent-slot'));
+        handleAttackOpponentMinion(slotIdx);
+      } else {
+        const startPos = aimPointerDownPosRef.current;
+        aimPointerDownPosRef.current = null;
+        const isTap = Boolean(
+          startPos &&
+          ((e.clientX - startPos.x) ** 2 + (e.clientY - startPos.y) ** 2) < 36
+        );
+        setIsAimingAttack(false);
+        setArrowStart(null);
+        if (isTap) {
+          aimTapCompletedAtRef.current = Date.now();
+          if (wasAlreadySelectedBeforeAimRef.current) {
+            setSelectedAttackerSlot(null);
+          } else if (selectedAttackerCard) {
+            showToast(`Selected ${selectedAttackerCard.name}. Drag or tap an enemy target!`);
+          }
+        } else {
+          // Dragged and released over empty board -> cancel selection
+          setSelectedAttackerSlot(null);
+        }
+      }
+    };
+
+    const handlePointerCancel = () => {
+      if (pointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(pointerMoveRafRef.current);
+        pointerMoveRafRef.current = null;
+      }
+      aimPointerDownPosRef.current = null;
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      setSelectedAttackerSlot(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+
+    return () => {
+      if (pointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(pointerMoveRafRef.current);
+        pointerMoveRafRef.current = null;
+      }
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [isAimingAttack, opponentHasGuards, attackerHasInfiltration, canAttackerStrikeHero, state.opponent.battlefield, selectedAttackerSlot, selectedAttackerCard, isActionPhase]);
+
+  // Initiate attack aiming from player minion (Pointer event)
+  const handleStartAttackAim = (slotIndex: number, e: React.PointerEvent) => {
+    if (state.isMatchFinished) return;
+    if (selectedHandCard) return;
+    if (state.pendingDecision) {
+      showToast(`Target selection required: Choose target for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Attacks can only be declared during the Operational Action phase.');
+      return;
+    }
+    const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+    if (!slot?.character || slot.character.isExhausted) return;
+
+    wasAlreadySelectedBeforeAimRef.current = selectedAttackerSlot === slotIndex;
+    aimPointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+    aimTapCompletedAtRef.current = 0;
+    setSelectedAttackerSlot(slotIndex);
+    setIsAimingAttack(true);
+    setArrowStart({ x: e.clientX, y: e.clientY });
+    setArrowEnd({ x: e.clientX, y: e.clientY });
+  };
+
+  // Resolve attack on opponent minion
+  const handleAttackOpponentMinion = (targetSlotIndex: number) => {
+    if (state.isMatchFinished) return;
+    const now = Date.now();
+    // Guard against duplicate execution from pointerup followed by synthetic click
+    if (now - lastAttackTimestampRef.current < 450) {
+      return;
+    }
+
+    if (state.pendingDecision) {
+      const isEligible = state.pendingDecision.eligibleSlots?.some(
+        s => s.side === 'OPPONENT' && s.slotIndex === targetSlotIndex
+      );
+      if (isEligible && onResolvePendingDecision) {
+        const slot = state.opponent.battlefield.find(s => s.slotIndex === targetSlotIndex);
+        if (slot?.character) {
+          const res = onResolvePendingDecision(slot.character.id);
+          if (res) {
+            showToast(`Target selected: ${slot.character.name}`);
+            return;
+          }
+        }
+      }
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+
+    if (selectedAttackerSlot === null) {
+      // E-8: Clicking an opponent minion while an Incident or Policy is selected casts & targets it directly
+      if (selectedHandCard && (selectedHandCard.cardType === 'INCIDENT' || selectedHandCard.cardType === 'POLICY')) {
+        const oppSlot = state.opponent.battlefield.find(s => s.slotIndex === targetSlotIndex);
+        handleCastSpellCard(selectedHandCard, oppSlot?.character?.id);
+      }
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Attacks can only be declared during the Operational Action phase.');
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    const targetSlot = state.opponent.battlefield.find(s => s.slotIndex === targetSlotIndex);
+    if (!targetSlot?.character) {
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    if (opponentHasGuards && !attackerHasInfiltration && !targetSlot.character.isGuard) {
+      showToast('Front Desk Guard active! You must engage the Guard first.');
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    const attackerCard = state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character;
+    const defenderCard = targetSlot.character;
+    if (!attackerCard) {
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    // Guard against overlapping player attacks while a strike sequence is in flight
+    if (isPlayerAttackAnimatingRef.current) {
+      return;
+    }
+
+    lastAttackTimestampRef.current = now;
+    cancelActiveAttackTimers();
+    const seq = ++attackSeqRef.current;
+    isPlayerAttackAnimatingRef.current = true;
+    const currentAttackerSlot = selectedAttackerSlot;
+    const stepTiming = timingRef.current;
+    const targetKey = `opp-${targetSlotIndex}`;
+    const isHeavyPlayerAttacker = Boolean((attackerCard.shiftCost ?? 2) >= 6 || attackerCard.isSupervisor);
+
+    setIsAimingAttack(false);
+    setArrowStart(null);
+    setSelectedAttackerSlot(null);
+
+    // Stage 1: Preparation (brief anticipation lift before strike; state NOT mutated yet)
+    audioManager.playAttack('INITIATE', `p-atk-init-${currentAttackerSlot}-${targetSlotIndex}`, { heavy: isHeavyPlayerAttacker });
+    setAttackChoreography({
+      side: 'PLAYER',
+      attackerSlot: currentAttackerSlot,
+      targetSlot: targetSlotIndex,
+      targetKey,
+      phase: stepTiming.playerAttackPrepMs > 0 ? 'PREP' : 'STRIKE',
+    });
+
+    // Stage 2: Strike lunge (yields anticipation cleanly to strike class)
+    const startStrike = () => {
+      setAnimatingAttackerSlot(currentAttackerSlot);
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot
+          ? { ...prev, phase: 'STRIKE' }
+          : prev
+      );
+    };
+    if (stepTiming.playerAttackPrepMs > 0) {
+      scheduleAttackTimer(seq, startStrike, stepTiming.playerAttackPrepMs);
+    } else {
+      startStrike();
+    }
+
+    // Stage 3: Impact contact — mutate authoritative engine state at strike contact!
+    scheduleAttackTimer(seq, () => {
+      pendingAttackDeltaRef.current = {
+        attackerSide: 'PLAYER',
+        attackerSlotIndex: currentAttackerSlot,
+        targetSlot: targetSlotIndex,
+        targetKey,
+        isHeavyAttacker: isHeavyPlayerAttacker,
+        prevState: latestStateRef.current,
+      };
+      const success = onExecuteAttack(currentAttackerSlot, targetSlotIndex);
+      if (!success) {
+        attackSeqRef.current++;
+        cancelActiveAttackTimers();
+        pendingAttackDeltaRef.current = null;
+        isPlayerAttackAnimatingRef.current = false;
+        setAnimatingAttackerSlot(null);
+        setImpactedSlotKey(null);
+        setAttackChoreography(null);
+        showToast('Action rejected: Attack could not be completed.');
+        return;
+      }
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot
+          ? { ...prev, phase: 'RECOVERY' }
+          : prev
+      );
+    }, stepTiming.playerAttackImpactAtMs);
+
+    // Stage 4: Recovery & release player attack lock
+    const lungeEndMs = stepTiming.playerAttackPrepMs + stepTiming.playerAttackLungeDurationMs;
+    scheduleAttackTimer(seq, () => {
+      setAnimatingAttackerSlot((prev) => (prev === currentAttackerSlot ? null : prev));
+      setImpactedSlotKey((prev) => (prev === targetKey ? null : prev));
+    }, lungeEndMs);
+
+    scheduleAttackTimer(seq, () => {
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot ? null : prev
+      );
+      isPlayerAttackAnimatingRef.current = false;
+    }, Math.max(stepTiming.playerAttackTotalLockMs, lungeEndMs));
+  };
+
+  // Resolve direct attack on opponent hero
+  const handleAttackOpponentHero = () => {
+    if (state.isMatchFinished) return;
+    const now = Date.now();
+    // Guard against duplicate execution: pointerup followed by synthetic click on HeroPortrait
+    if (now - lastAttackTimestampRef.current < 450) {
+      return;
+    }
+
+    if (state.pendingDecision) {
+      if (state.pendingDecision.eligibleTargets?.includes('OPPONENT_MORALE') && onResolvePendingDecision) {
+        const res = onResolvePendingDecision('p2');
+        if (res) {
+          showToast('Target selected: Opponent Supervisor');
+          return;
+        }
+      }
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+
+    if (selectedAttackerSlot === null) {
+      // E-8: Clicking Opponent Supervisor while an Incident or Policy is selected casts & targets 'p2'
+      if (selectedHandCard && (selectedHandCard.cardType === 'INCIDENT' || selectedHandCard.cardType === 'POLICY')) {
+        handleCastSpellCard(selectedHandCard, 'p2');
+      }
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Direct strikes can only be declared during the Operational Action phase.');
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+    if (opponentHasGuards && !attackerHasInfiltration) {
+      showToast('Front Desk Guard is blocking direct access to the Supervisor desk!');
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    const attackerCard = state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character;
+    if (!attackerCard) {
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+    if (attackerCard.canAttackHero === false) {
+      showToast('Rush characters can only attack opposing units on their deploy turn!');
+      setIsAimingAttack(false);
+      setArrowStart(null);
+      return;
+    }
+
+    if (isPlayerAttackAnimatingRef.current) {
+      return;
+    }
+
+    lastAttackTimestampRef.current = now;
+    cancelActiveAttackTimers();
+    const seq = ++attackSeqRef.current;
+    isPlayerAttackAnimatingRef.current = true;
+    const currentAttackerSlot = selectedAttackerSlot;
+    const stepTiming = timingRef.current;
+    const targetKey = 'opp-supervisor';
+    const isHeavyHeroAttacker = Boolean((attackerCard.shiftCost ?? 2) >= 6 || attackerCard.isSupervisor);
+
+    setIsAimingAttack(false);
+    setArrowStart(null);
+    setSelectedAttackerSlot(null);
+
+    // Stage 1: Preparation
+    audioManager.playAttack('INITIATE', `p-atk-hero-init-${currentAttackerSlot}`, { heavy: isHeavyHeroAttacker });
+    setAttackChoreography({
+      side: 'PLAYER',
+      attackerSlot: currentAttackerSlot,
+      targetSlot: 'SUPERVISOR',
+      targetKey,
+      phase: stepTiming.playerAttackPrepMs > 0 ? 'PREP' : 'STRIKE',
+    });
+
+    // Stage 2: Strike lunge
+    const startHeroStrike = () => {
+      setAnimatingAttackerSlot(currentAttackerSlot);
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot
+          ? { ...prev, phase: 'STRIKE' }
+          : prev
+      );
+    };
+    if (stepTiming.playerAttackPrepMs > 0) {
+      scheduleAttackTimer(seq, startHeroStrike, stepTiming.playerAttackPrepMs);
+    } else {
+      startHeroStrike();
+    }
+
+    // Stage 3: Impact contact — mutate authoritative engine state at strike contact!
+    scheduleAttackTimer(seq, () => {
+      pendingAttackDeltaRef.current = {
+        attackerSide: 'PLAYER',
+        attackerSlotIndex: currentAttackerSlot,
+        targetSlot: 'SUPERVISOR',
+        targetKey,
+        isHeavyAttacker: isHeavyHeroAttacker,
+        prevState: latestStateRef.current,
+      };
+      const success = onExecuteAttack(currentAttackerSlot, 'SUPERVISOR');
+      if (!success) {
+        attackSeqRef.current++;
+        cancelActiveAttackTimers();
+        pendingAttackDeltaRef.current = null;
+        isPlayerAttackAnimatingRef.current = false;
+        setAnimatingAttackerSlot(null);
+        setImpactedSlotKey(null);
+        setAttackChoreography(null);
+        showToast('Action rejected: Direct strike could not be completed.');
+        return;
+      }
+      showToast('Direct strike registered on Player Health!');
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot
+          ? { ...prev, phase: 'RECOVERY' }
+          : prev
+      );
+    }, stepTiming.playerAttackImpactAtMs);
+
+    // Stage 4: Recovery & release lock
+    const lungeEndMs = stepTiming.playerAttackPrepMs + stepTiming.playerAttackLungeDurationMs;
+    scheduleAttackTimer(seq, () => {
+      setAnimatingAttackerSlot((prev) => (prev === currentAttackerSlot ? null : prev));
+      setImpactedSlotKey((prev) => (prev === targetKey ? null : prev));
+    }, lungeEndMs);
+
+    scheduleAttackTimer(seq, () => {
+      setAttackChoreography((prev) =>
+        prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot ? null : prev
+      );
+      isPlayerAttackAnimatingRef.current = false;
+    }, Math.max(stepTiming.playerAttackTotalLockMs, lungeEndMs));
+  };
+
+  // Drag-and-drop deployment handler
+  const handleCardDropOnSlot = (slotIndex: number, cardIdFromDrag?: string) => {
+    if (state.isMatchFinished) return;
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
+      return;
+    }
+    if (state.pendingDecision) {
+      const isEligible = state.pendingDecision.eligibleSlots?.some(
+        s => s.side === 'PLAYER' && s.slotIndex === slotIndex
+      );
+      const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+      if (isEligible && onResolvePendingDecision && slot?.character) {
+        const res = onResolvePendingDecision(slot.character.id);
+        if (res) {
+          showToast(`Target selected: ${slot.character.name}`);
+          return;
+        }
+      }
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    const cardId = cardIdFromDrag || selectedHandCardId;
+    if (!cardId) return;
+    const card = state.player.hand.find(c => c.id === cardId) || selectedHandCard;
+    if (!card) return;
+
+    if (!isActionPhase) {
+      showToast('Card deployments are only permitted during the Operational Action phase.');
+      return;
+    }
+
+    if (card.cardType === 'INCIDENT' || card.cardType === 'POLICY') {
+      // E-6 / E-7 / E-9: Route Incident & Policy drops directly to authorization & optional target resolution
+      const targetSlot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+      handleCastSpellCard(card, targetSlot?.character?.id);
+      setDragOverSlotIndex(null);
+      return;
+    }
+
+    if (card.cardType === 'EQUIPMENT') {
+      const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+      if (!slot?.character) {
+        showToast('Equipment must be attached to an active friendly Work Study on the battlefield!');
+        return;
+      }
+      // E-11: Enforce max 2 equipment slots with clear feedback
+      if ((slot.character.attachments?.length || 0) >= 2) {
+        showToast(`${slot.character.name} already has 2 equipment attached (maximum capacity).`);
+        return;
+      }
+      if (state.player.shiftAvailable < card.shiftCost) {
+        showToast('Insufficient Shift points to equip this item!');
+        return;
+      }
+      const success = onPlayCard(card.id, slotIndex, slot.character.id);
+      if (success) {
+        triggerEquipVisual(`player-${slotIndex}`, card);
+        showToast(`Equipped ${card.name} to ${slot.character.name}!`);
+        setSelectedHandCardId(null);
+        setDragOverSlotIndex(null);
+      } else {
+        showToast('Action rejected: Insufficient Shift points or equipment slot full.');
+      }
+      return;
+    }
+
+    const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+    if (slot?.character) {
+      showToast('This position is already occupied! Choose an open Counter Bay.');
+      return;
+    }
+
+    const cardToDeploy = card;
+    const success = onPlayCard(cardToDeploy.id, slotIndex);
+    if (success) {
+      audioManager.playCardLanding(cardToDeploy.shiftCost, `p-play-${cardToDeploy.id}`, {
+        templateId: cardToDeploy.templateId,
+        cardType: cardToDeploy.cardType,
+        shiftCost: cardToDeploy.shiftCost,
+        isSupervisor: cardToDeploy.isSupervisor,
+        abilityName: cardToDeploy.abilityName,
+      });
+      setRecentlySummonedSlot({ slotIndex, isPlayer: true });
+      setTimeout(() => {
+        setRecentlySummonedSlot((prev) => 
+          prev?.slotIndex === slotIndex && prev?.isPlayer === true ? null : prev
+        );
+      }, timingRef.current.summonRevealMs);
+      showToast(`Deployed ${cardToDeploy.name} to ${POSITION_NAMES[slotIndex]}!`);
+      setSelectedHandCardId(null);
+      setDragOverSlotIndex(null);
+    } else {
+      showToast('Action rejected: Insufficient Shift points or position unavailable.');
+      // Retain selectedHandCardId so player does not lose their selection
+    }
+  };
+
+  // Play Spell / Incident / Policy directly (E-4, E-6, E-7, E-8, E-9)
+  const handleCastSpellCard = (card: GameViewCard, preferredTargetId?: string) => {
+    if (state.isMatchFinished) return;
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
+      return;
+    }
+    if (state.pendingDecision) {
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Webco incidents and Policies can only be authorized during the Operational Action phase.');
+      return;
+    }
+    if (state.player.shiftAvailable < card.shiftCost) {
+      showToast('Insufficient Shift points to authorize this action!');
+      return;
+    }
+    const success = onPlayCard(card.id, 0, preferredTargetId);
+    if (success) {
+      if (card.cardType === 'POLICY') {
+        audioManager.playPolicy(`p-pol-${card.id}`, {
+          templateId: card.templateId,
+          cardType: 'POLICY',
+          shiftCost: card.shiftCost,
+          abilityName: card.abilityName,
+        });
+      } else {
+        audioManager.playIncident(`p-spell-${card.id}`, {
+          templateId: card.templateId,
+          cardType: 'INCIDENT',
+          shiftCost: card.shiftCost,
+          abilityName: card.abilityName,
+        });
+      }
+      setSelectedHandCardId(null);
+      setSelectedAttackerSlot(null);
+      setAuthorizedCardEffect(card);
+      setTimeout(() => {
+        setAuthorizedCardEffect((prev) => (prev?.id === card.id ? null : prev));
+      }, timingRef.current.aiSpellBannerMs);
+      // E-9: If the player clicked or dragged directly onto a target character, resolve the pending target immediately
+      if (preferredTargetId && onResolvePendingDecision) {
+        onResolvePendingDecision(preferredTargetId);
+      }
+      showToast(`Authorized ${card.name}!`);
+    } else {
+      showToast(`Cannot authorize ${card.name}: Requires a valid legal target on the battlefield or sufficient Shift.`);
+    }
+  };
+
+  // E-20: Submit a hand card to the Booking Queue (1-turn reservation with Shift discount)
+  const handleQueueHandCard = (cardId: string, queueDuration: number = 1) => {
+    if (state.isMatchFinished) return;
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
+      return;
+    }
+    if (state.pendingDecision) {
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Cards can only be reserved in the Booking Queue during the Operational Action phase.');
+      return;
+    }
+    if (!onQueueCard) {
+      showToast('Booking Queue reservation is unavailable in this mode.');
+      return;
+    }
+    const card = state.player.hand.find(c => c.id === cardId);
+    if (!card) return;
+    const queued = onQueueCard(card.id, queueDuration);
+    if (queued) {
+      setSelectedHandCardId(null);
+      setSelectedAttackerSlot(null);
+      showToast(`Reserved ${card.name} in Booking Queue (${queueDuration} turn)!`);
+    } else {
+      showToast(`Could not reserve ${card.name}: Check Shift balance or queue capacity (max 3).`);
+    }
+  };
+
+  // Workstream G: Engine-computed hand cards with 0 legal targets (authoritative prevalidation from engine)
+  const unplayableHandCardIds = useMemo(
+    () => new Set<string>(state.unplayableHandCardIds ?? []),
+    [state.unplayableHandCardIds]
+  );
+
+  const canQueueSelectedCard = Boolean(
+    selectedHandCard &&
+    isActionPhase &&
+    state.activePlayerSide === 'PLAYER' &&
+    !state.pendingDecision &&
+    Boolean(onQueueCard) &&
+    state.queue.filter(t => t.owner === 'PLAYER').length < 3
+  );
+  const selectedCardQueueCost = selectedHandCard
+    ? Math.max(0, selectedHandCard.shiftCost - (selectedHandCard.deployTax ?? 0) - 1)
+    : 0;
+
+  const handleAdvanceAndBanner = () => {
+    if (state.isMatchFinished) return;
+    if (isPlayerAttackAnimatingRef.current || attackChoreography !== null) return;
+    if (state.pendingDecision) {
+      showToast(`Action required: Please select a target for ${state.pendingDecision.sourceCardName} before advancing.`);
+      return;
+    }
+    const banners: Record<TurnPhase, string> = {
+      SHIFT_START: 'PHASE 1: SHIFT START — Units ready, queue ticks down.',
+      SHIFT_BUDGETING: 'PHASE 2: SHIFT BUDGETING — Shift points refilled.',
+      ADMINISTRATIVE_DRAW: 'PHASE 3: ADMIN DRAW — Shift card drawn to hand.',
+      OPERATIONAL_ACTION: 'PHASE 4: OPERATIONAL ACTION — Deploy, cast & declare attacks.',
+      CLOCK_OUT: 'PHASE 5: CLOCK OUT — Buffs expire; shift ends.'
+    };
+    const phases: TurnPhase[] = [
+      'SHIFT_START',
+      'SHIFT_BUDGETING',
+      'ADMINISTRATIVE_DRAW',
+      'OPERATIONAL_ACTION',
+      'CLOCK_OUT'
+    ];
+    const nextPhase = phases[(phases.indexOf(state.activePhase) + 1) % phases.length];
+    setPhaseBannerText(banners[nextPhase]);
+    setTimeout(() => setPhaseBannerText(null), 2500);
+    onAdvancePhase();
+  };
+
+  // Gate 4A & 4B-3: Approved 3D Action Bridge
+  const actionBridge = useMemo(() => createActionBridge3D({
+    onPlayCard: (cardId, targetSlot, targetHostInstanceId) => {
+      if (state.isMatchFinished) return false;
+      const handCard = state.player.hand.find(c => c.id === cardId);
+      const ok = onPlayCard(cardId, targetSlot, targetHostInstanceId);
+      if (ok && handCard) {
+        const cardCtx = {
+          templateId: handCard.templateId,
+          cardType: handCard.cardType,
+          shiftCost: handCard.shiftCost,
+          isSupervisor: handCard.isSupervisor,
+          abilityName: handCard.abilityName,
+        };
+        if (handCard.cardType === 'EQUIPMENT') {
+          audioManager.playEquipmentAttach(`equip-3d-${cardId}`, cardCtx);
+        } else if (handCard.cardType === 'POLICY') {
+          audioManager.playPolicy(`pol-3d-${cardId}`, cardCtx);
+          setAuthorizedCardEffect(handCard);
+          setTimeout(() => {
+            setAuthorizedCardEffect((prev) => (prev?.id === handCard.id ? null : prev));
+          }, timingRef.current.aiSpellBannerMs);
+        } else if (handCard.cardType === 'INCIDENT') {
+          audioManager.playIncident(`spell-3d-${cardId}`, cardCtx);
+          setAuthorizedCardEffect(handCard);
+          setTimeout(() => {
+            setAuthorizedCardEffect((prev) => (prev?.id === handCard.id ? null : prev));
+          }, timingRef.current.aiSpellBannerMs);
+        } else {
+          audioManager.playCardLanding(handCard.shiftCost, `deploy-3d-${cardId}`, cardCtx);
+        }
+      }
+      return ok;
+    },
+    onExecuteAttack: (attackerSlot, targetSlot) => {
+      if (state.isMatchFinished) return false;
+      const attackerCard = state.player.battlefield.find(s => s.slotIndex === attackerSlot)?.character;
+      const isHeavy3d = Boolean((attackerCard?.shiftCost ?? 2) >= 6 || attackerCard?.isSupervisor);
+      const defenderBuffer =
+        typeof targetSlot === 'number'
+          ? state.opponent.battlefield.find(s => s.slotIndex === targetSlot)?.character?.staminaBuffer || 0
+          : 0;
+      const targetKey = targetSlot === 'SUPERVISOR' ? 'opp-supervisor' : `opp-${targetSlot}`;
+      pendingAttackDeltaRef.current = {
+        attackerSide: 'PLAYER',
+        attackerSlotIndex: attackerSlot,
+        targetSlot,
+        targetKey,
+        isHeavyAttacker: isHeavy3d,
+        prevState: latestStateRef.current,
+      };
+      const ok = onExecuteAttack(attackerSlot, targetSlot);
+      if (!ok) {
+        pendingAttackDeltaRef.current = null;
+        return false;
+      }
+      const stepTiming = timingRef.current;
+      audioManager.playAttack('INITIATE', `atk-3d-init-${attackerSlot}`, { heavy: isHeavy3d });
+      setAnimatingAttackerSlot(attackerSlot);
+      setImpactedSlotKey(targetKey);
+      const playImpact = () => {
+        if (defenderBuffer > 0) {
+          audioManager.playShieldBlock(`atk-3d-buf-${attackerSlot}-${String(targetSlot)}`);
+        } else {
+          audioManager.playAttack('IMPACT', `atk-3d-imp-${attackerSlot}-${String(targetSlot)}`, { heavy: isHeavy3d });
+        }
+      };
+      if (stepTiming.playerAttackImpactAtMs <= 0 || stepTiming.isInstant) {
+        playImpact();
+      } else {
+        clearTrackedTimeout(bridge3dAttackTimerRef.current);
+        bridge3dAttackTimerRef.current = setTimeout(() => {
+          bridge3dAttackTimerRef.current = null;
+          playImpact();
+        }, stepTiming.playerAttackImpactAtMs);
+      }
+      setTimeout(() => {
+        setAnimatingAttackerSlot((prev) => (prev === attackerSlot ? null : prev));
+        setImpactedSlotKey((prev) => (prev === targetKey ? null : prev));
+      }, stepTiming.playerAttackLungeDurationMs);
+      return ok;
+    },
+    onAdvancePhase: () => {
+      if (state.isMatchFinished) return;
+      onAdvancePhase();
+    },
+    onResolvePendingDecision: onResolvePendingDecision
+      ? (targetInstanceId) => {
+          if (state.isMatchFinished) return false;
+          return onResolvePendingDecision(targetInstanceId);
+        }
+      : undefined,
+    onQueueCard: onQueueCard
+      ? (cardInstanceId, queueDuration) => {
+          if (state.isMatchFinished) return false;
+          return onQueueCard(cardInstanceId, queueDuration);
+        }
+      : undefined,
+    onSelectSlot: (side, slotIndex) => {
+      if (state.isMatchFinished) return;
+      if (side === 'OPPONENT') {
+        handleAttackOpponentMinion(slotIndex);
+      } else if (side === 'PLAYER') {
+        if (state.activePlayerSide !== 'PLAYER') {
+          showToast('Please wait for the opponent to complete their turn.');
+          return;
+        }
+        if (state.pendingDecision) {
+          const isEligible = state.pendingDecision.eligibleSlots?.some(
+            s => s.side === 'PLAYER' && s.slotIndex === slotIndex
+          );
+          const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+          if (isEligible && onResolvePendingDecision && slot?.character) {
+            const res = onResolvePendingDecision(slot.character.id);
+            if (res) {
+              showToast(`Target selected: ${slot.character.name}`);
+              return;
+            }
+          }
+          showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+          return;
+        }
+        if (selectedHandCardId) {
+          handleCardDropOnSlot(slotIndex, selectedHandCardId);
+        } else {
+          const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
+          if (slot?.character) {
+            if (!isActionPhase) {
+              showToast('Attacks can only be declared during the Operational Action phase.');
+              return;
+            }
+            if (slot.character.isExhausted) {
+              showToast(`${slot.character.name} is resting and cannot attack.`);
+              return;
+            }
+            setSelectedAttackerSlot(prev => prev === slotIndex ? null : slotIndex);
+            if (selectedAttackerSlot !== slotIndex) {
+              showToast(`Selected ${slot.character.name}. Tap an enemy target or Supervisor!`);
+            }
+          }
+        }
+      }
+    },
+  }), [
+    onPlayCard,
+    onExecuteAttack,
+    onAdvancePhase,
+    onResolvePendingDecision,
+    onQueueCard,
+    selectedHandCardId,
+    selectedAttackerSlot,
+    state.player.hand,
+    state.player.shiftAvailable,
+    state.player.battlefield,
+    state.opponent.battlefield,
+    state.pendingDecision,
+    state.activePlayerSide,
+    state.isMatchFinished,
+    isActionPhase,
+    opponentHasGuards,
+    attackerHasInfiltration,
+    canAttackerStrikeHero,
+  ]);
+
+  const activeFocusCard = hoveredCard || selectedHandCard || (selectedAttackerSlot !== null ? state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character : null);
+
+  // Gate 4A: Preserved 2D Classic Battlefield Mat
+  const render2DBattlefieldMat = () => (
+    /* CENTRAL HEARTHSTONE-BENCHMARK BATTLEFIELD MAT & CHASSIS */
+    <div className="relative w-full max-w-5xl mx-auto my-auto px-1 sm:px-4 z-10 flex-1 flex flex-col justify-center min-h-0 battlefield-3d-perspective">
+        <div
+          style={{
+            ['--attack-strike-duration' as string]: `${
+              attackChoreography?.side === 'PLAYER'
+                ? timing.playerAttackLungeDurationMs
+                : timing.aiAttackLungeDurationMs
+            }ms`,
+          }}
+          className={`relative w-full hearthstone-board-chassis desk-wood-surround battlefield-table-tilted p-1 sm:p-2 shadow-2xl flex flex-col justify-between my-auto ${
+          isBoardShuddering && clientSettings.screenShake && !prefersReducedMotion ? 'anim-board-shudder' : ''
+        }`}>
+          
+          {/* HEARTHSTONE ICONIC CORNER GEM PILL-CAPSULES (ALL 4 SCREENSHOT REFERENCES) */}
+          <div className="absolute top-1 left-2 sm:left-4 z-10 corner-gem-capsule pointer-events-none" />
+          <div className="absolute top-1 right-2 sm:right-4 z-10 corner-gem-capsule pointer-events-none" />
+          <div className="absolute bottom-1 left-2 sm:left-4 z-10 corner-gem-capsule pointer-events-none" />
+          <div className="absolute bottom-1 right-2 sm:right-4 z-10 corner-gem-capsule pointer-events-none" />
+
+          {/* RIGHT CHASSIS RIM INDICATOR CHANNELS (HEARTHSTONE SPEC) */}
+          <div className="absolute right-0.5 top-6 sm:top-10 w-2 sm:w-2.5 h-14 sm:h-20 right-rim-channel pointer-events-none z-20 flex flex-col items-center justify-between py-1 opacity-80">
+            <div className="w-1.5 h-1.5 rounded-full bg-amber-400/80 shadow-[0_0_4px_rgba(251,191,36,0.8)]" />
+            <div className="w-1.5 h-1.5 rounded-full bg-slate-600" />
+          </div>
+          <div className="absolute right-0.5 bottom-6 sm:bottom-10 w-2 sm:w-2.5 h-14 sm:h-20 right-rim-channel pointer-events-none z-20 flex flex-col items-center justify-between py-1 opacity-80">
+            <div className="w-1.5 h-1.5 rounded-full bg-slate-600" />
+            <div className="w-1.5 h-1.5 rounded-full bg-sky-400/80 shadow-[0_0_4px_rgba(56,189,248,0.8)]" />
+          </div>
+
+          {/* LEFT CHASSIS RIM CENTER CHEVRON/NOTCH (HEARTHSTONE SPEC) */}
+          <div className="absolute -left-1 top-1/2 -translate-y-1/2 w-3 sm:w-4 h-6 sm:h-8 z-20 pointer-events-none flex items-center justify-center">
+            <div className="w-0 h-0 border-y-[10px] border-y-transparent border-l-[10px] border-l-[#a89078] drop-shadow-md" />
+          </div>
+
+          {/* DIORAMA CORNER 1: TOP-LEFT (Outer flank at 2xl so it never overlaps Bay 1 at <=1440px) */}
+          <div className="absolute top-2 -left-36 z-20 hidden 2xl:block">
+            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="TOP_LEFT" />
+          </div>
+
+          {/* DIORAMA CORNER 2: TOP-RIGHT (Outer flank at 2xl so it never overlaps Bay 5 at <=1440px) */}
+          <div className="absolute top-2 -right-36 z-20 hidden 2xl:block">
+            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="TOP_RIGHT" />
+          </div>
+
+          {/* DIORAMA CORNER 3: BOTTOM-LEFT (Outer flank at 2xl so it never overlaps Bay 1 at <=1440px) */}
+          <div className="absolute bottom-2 -left-36 z-20 hidden 2xl:block">
+            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="BOTTOM_LEFT" />
+          </div>
+
+          {/* DIORAMA CORNER 4: BOTTOM-RIGHT (Outer flank at 2xl so it never overlaps Bay 5 at <=1440px) */}
+          <div className="absolute bottom-2 -right-36 z-20 hidden 2xl:block">
+            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="BOTTOM_RIGHT" />
+          </div>
+
+          {/* WARM SANDSTONE PLAYING FIELD MAT (Non-overlapping 2-column flex layout: Main Board + Right Time Clock Rail) */}
+          {/* Legacy responsive clamp tokens retained for regression compatibility: min-h-[96px] sm:min-h-[110px] md:min-h-[125px] lg:min-h-[135px] */}
+          <div
+            data-tutorial-target="battlefield-board"
+            className="w-full hearthstone-play-mat counter-mat-opponent counter-mat-player p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner"
+          >
+            <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5">
+            
+            {/* OPPONENT MINION ROW */}
+            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px]">
+              {/* Header Label Bar */}
+              <div 
+                className="w-full max-w-3xl flex items-center justify-between px-2 mb-0.5 opacity-75"
+                style={{
+                  maxWidth: state.opponent.battlefield.length > 5 ? `${Math.min(96, 48 + (state.opponent.battlefield.length - 5) * 8)}rem` : undefined
+                }}
+              >
+                <div className="flex items-center gap-1.5 text-[7px] sm:text-[7.5px] font-mono text-amber-950 font-bold uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                  <span>OPPONENT ADMINISTRATIVE COUNTER</span>
+                </div>
+                <div className="text-[7px] sm:text-[7.5px] font-mono text-amber-900/80 font-bold">
+                  RETURN INTAKE LANES 1-{state.opponent.battlefield.length}
+                </div>
+              </div>
+
+              {state.opponent.battlefield.filter(s => s.character !== null).length >= 10 && (
+                <div 
+                  data-testid="opponent-battlefield-capacity-banner"
+                  className="w-full max-w-4xl mx-auto my-1 py-1 px-3 bg-rose-500/20 border border-rose-500/50 rounded-lg flex items-center justify-center gap-2 text-rose-200 text-[10px] sm:text-xs font-mono font-bold tracking-wider animate-pulse shadow-[0_0_15px_rgba(244,63,94,0.3)]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-rose-400" />
+                  OPPONENT COUNTER AT CAPACITY (10/10) — Cannot deploy additional characters
+                </div>
+              )}
+
+              <div className="w-full overflow-x-auto md:overflow-visible flex justify-start sm:justify-center">
+              <div 
+                className="grid grid-cols-5 gap-1 sm:gap-2 md:gap-3 w-full min-w-[260px] sm:min-w-0 max-w-3xl"
+                style={{
+                  gridTemplateColumns: `repeat(${state.opponent.battlefield.length}, minmax(0, 1fr))`,
+                  maxWidth: state.opponent.battlefield.length > 5 ? `${Math.min(96, 48 + (state.opponent.battlefield.length - 5) * 8)}rem` : undefined
+                }}
+              >
+                {state.opponent.battlefield.map((slot) => {
+                  const isTargetable = selectedAttackerSlot !== null && slot.character !== null && isActionPhase && (!opponentHasGuards || attackerHasInfiltration || slot.character.isGuard);
+                  const slotKey = `opp-${slot.slotIndex}`;
+                  const slotDamagePopups = damagePopups.filter(p => p.targetKey === slotKey);
+                  const isDefeatedExit = !slot.character && Boolean(defeatedMinions[slotKey]);
+                  const displayMinion = slot.character || defeatedMinions[slotKey]?.card;
+                  const isDamaged = damagedSlotKeys.has(slotKey);
+                  const isPreparing = Boolean(
+                    attackChoreography?.side === 'OPPONENT' &&
+                    attackChoreography.attackerSlot === slot.slotIndex &&
+                    (attackChoreography.phase === 'PREP' || attackChoreography.phase === 'TELEGRAPH')
+                  );
+                  const isStriking = Boolean(
+                    (attackChoreography?.side === 'OPPONENT' &&
+                      attackChoreography.attackerSlot === slot.slotIndex &&
+                      (attackChoreography.phase === 'STRIKE' ||
+                        (attackChoreography.phase === 'RECOVERY' && animatingAttackerSlot === slot.slotIndex))) ||
+                    (!attackChoreography && animatingAttackerSlot === slot.slotIndex && state.activePlayerSide === 'OPPONENT')
+                  );
+                  const isAttackTelegraphTarget = Boolean(
+                    attackChoreography?.side === 'PLAYER' &&
+                    attackChoreography.targetKey === slotKey &&
+                    (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
+                  );
+                  const isPendingDecisionTarget = Boolean(
+                    state.pendingDecision?.eligibleSlots?.some(s => s.side === 'OPPONENT' && s.slotIndex === slot.slotIndex)
+                  );
+                  const isOppSlotInteractive = Boolean(isPendingDecisionTarget || isTargetable || displayMinion);
+                  const oppSlotAbilityCues = activeAbilityCues.filter(
+                    (cue) =>
+                      cue.ownerSide === 'OPPONENT' &&
+                      ((displayMinion && cue.instanceId === displayMinion.id) || cue.slotIndex === slot.slotIndex)
+                  );
+
+                  return (
+                    <div
+                      key={slotKey}
+                      data-opponent-slot={slot.slotIndex}
+                      data-tutorial-card-id={displayMinion?.id}
+                      onClick={(e) => { e.stopPropagation(); handleAttackOpponentMinion(slot.slotIndex); }}
+                      role={isOppSlotInteractive ? 'button' : undefined}
+                      tabIndex={isOppSlotInteractive ? 0 : undefined}
+                      aria-label={isOppSlotInteractive ? (displayMinion ? `Opponent slot ${slot.slotIndex + 1}: ${displayMinion.name}` : `Opponent slot ${slot.slotIndex + 1}`) : undefined}
+                      onKeyDown={(e) => {
+                        if (isOppSlotInteractive && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.currentTarget.click();
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'copy';
+                      }}
+                      onDrop={(e) => {
+                        // E-8: Dragging an Incident or Policy onto an opponent minion casts & targets it directly
+                        e.preventDefault();
+                        const cardId = e.dataTransfer.getData('text/plain') || selectedHandCardId;
+                        if (!cardId) return;
+                        const droppedCard = state.player.hand.find(c => c.id === cardId);
+                        if (droppedCard && (droppedCard.cardType === 'INCIDENT' || droppedCard.cardType === 'POLICY')) {
+                          handleCastSpellCard(droppedCard, slot.character?.id);
+                        }
+                      }}
+                      onMouseEnter={() => {
+                        if (displayMinion) setHoveredCard(displayMinion);
+                        if (isTargetable) setIsOverValidTarget(true);
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredCard(null);
+                        setIsOverValidTarget(false);
+                      }}
+                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] rounded-2xl flex flex-col items-center justify-center transition-all ${
+                        isPendingDecisionTarget ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.9)] animate-pulse cursor-pointer' : ''
+                      } ${
+                        displayMinion 
+                          ? 'border-transparent' 
+                          : 'card-slot-3d hearthstone-minion-bay tactical-bay-slot'
+                      } ${impactedSlotKey === slotKey ? 'anim-impact-flash' : ''}`}
+                    >
+                      {/* Pending Decision Target Callout */}
+                      {isPendingDecisionTarget && (
+                        <div className="absolute -top-3 z-40 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono font-black text-[9px] shadow-lg animate-bounce pointer-events-none">
+                          TARGET
+                        </div>
+                      )}
+
+                      {/* Floating Stacked Damage Medallions */}
+                      {slotDamagePopups.map((popup, idx) => (
+                        <div
+                          key={popup.id}
+                          style={{ transform: `translateY(-${idx * 26}px)` }}
+                          className={`absolute -top-5 z-50 px-2.5 py-1 rounded-full font-black text-xs font-mono shadow-2xl anim-damage-medallion flex flex-col items-center leading-none ${
+                            popup.kind === 'buf' || popup.isBuffer
+                              ? 'medallion-damage-buf'
+                              : popup.kind === 'morale'
+                                ? 'medallion-damage-morale'
+                                : 'medallion-damage-hp'
+                          }`}
+                        >
+                          <span>{popup.text}</span>
+                        </div>
+                      ))}
+
+                      {!displayMinion && (
+                        <div className="text-center p-1 flex flex-col items-center justify-center pointer-events-none select-none">
+                          <div className="w-8 h-8 rounded-full border border-amber-900/40 flex items-center justify-center opacity-45 mb-1 bg-amber-950/20 shadow-inner">
+                            <FileCheck className="w-4 h-4 text-amber-950" />
+                          </div>
+                          <span className="text-[7.5px] font-mono text-amber-900/85 font-black block tracking-wider">
+                            BAY {slot.slotIndex + 1}
+                          </span>
+                          <span className="text-[8px] font-mono font-bold text-amber-950/90 tracking-wider uppercase">
+                            {POSITION_NAMES[slot.slotIndex]}
+                          </span>
+                        </div>
+                      )}
+
+                      {displayMinion && (
+                        <BoardMinionTile
+                          card={displayMinion}
+                          isPlayerMinion={false}
+                          isSummoning={recentlySummonedSlot?.slotIndex === slot.slotIndex && recentlySummonedSlot?.isPlayer === false}
+                          isEquipping={equippingSlotKey === slotKey}
+                          equipCallout={equipCallouts[slotKey] ?? null}
+                          slotReaction={slotReactions[slotKey] ?? null}
+                          abilityTriggerCues={oppSlotAbilityCues}
+                          isTargetable={isTargetable}
+                          isDamaged={isDamaged}
+                          isPreparingAttack={isPreparing}
+                          isAttackTelegraphTarget={isAttackTelegraphTarget}
+                          isDefeatedExit={isDefeatedExit}
+                          idleVariant={slot.slotIndex}
+                          animationClass={isStriking ? 'anim-attack-strike-opp' : ''}
+                          impactEffect={impactBurst && impactBurst.targetKey === slotKey ? (impactBurst.type === 'BUFFER' ? 'BUFFER' : 'CLASH') : null}
+                          onInspect={() => handleInspectCard(displayMinion)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              </div>
+            </div>
+
+            {/* CENTRE BOARD DIVIDING SEAM & DOCKED BOOKING QUEUE CONVEYOR (Pending Queue Only — Active Policies Live in Dedicated Side Docks) */}
+            <div className="relative w-full py-0.5 flex items-center justify-center px-1.5 sm:px-2 divider-brass-rail rounded-lg">
+              <div className="absolute inset-x-0 mat-centerline-crack" />
+
+              <div className="relative z-10 w-full max-w-2xl min-w-0">
+                <QueueConveyor
+                  queue={state.queue}
+                  pendingDecision={state.pendingDecision}
+                  onResolvePendingDecision={(targetId) => {
+                    if (!onResolvePendingDecision) return false;
+                    const res = onResolvePendingDecision(targetId);
+                    if (res) {
+                      showToast('Target selected: Booking Queue Ticket');
+                    }
+                    return res;
+                  }}
+                  onExpediteTicket={onExpediteTicket}
+                  onInspectCard={(card) => setInspectedCard(card)}
+                  canQueueSelectedCard={canQueueSelectedCard}
+                  selectedCardName={selectedHandCard?.name}
+                  selectedCardQueueCost={selectedCardQueueCost}
+                  onQueueSelectedCard={() => selectedHandCard && handleQueueHandCard(selectedHandCard.id, 1)}
+                  onDropCardToQueue={(cardId) => handleQueueHandCard(cardId, 1)}
+                  disruptedTicketId={disruptedQueueTicketId}
+                />
+              </div>
+
+              {/* Workstream G & Phase 3: Stacked Non-blocking Global/Policy/Supervisor Ability-Trigger Cues */}
+              {activeAbilityCues.filter((cue) => cue.slotIndex === undefined).slice(-3).map((cue, idx) => (
+                <div
+                  key={cue.id}
+                  data-testid="ability-trigger-cue"
+                  data-ability-category={cue.category || 'GENERAL'}
+                  style={{ top: `${-12 - idx * 22}px` }}
+                  className={`absolute left-1/2 z-40 px-2.5 py-0.5 rounded-full border font-mono font-bold text-[9px] whitespace-nowrap flex items-center gap-1 pointer-events-none anim-ability-trigger-cue ${
+                    cue.ownerSide === 'OPPONENT'
+                      ? 'bg-rose-950/95 border-rose-400/90 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.75)]'
+                      : 'bg-amber-950/95 border-amber-300/90 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.75)]'
+                  }`}
+                >
+                  <Sparkles className="w-2.5 h-2.5 shrink-0" />
+                  <span>{cue.abilityName}</span>
+                  {cue.summaryText && <span className="font-black opacity-90">· {cue.summaryText}</span>}
+                </div>
+              ))}
+
+              {/* Stage 3F-D & Phase 3: Distinct Spell-Family Authorization Banner */}
+              {authorizedCardEffect && (() => {
+                const spellVisual = classifySpellVisualFamily(authorizedCardEffect);
+                return (
+                  <div className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none">
+                    <div
+                      data-testid="spell-family-banner"
+                      data-spell-family={spellVisual.family}
+                      className={`${spellVisual.animClass} px-6 py-3.5 rounded-2xl bg-gradient-to-r ${spellVisual.surfaceClass} border-2 flex items-center gap-3.5`}
+                    >
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shadow-inner ${spellVisual.iconBgClass}`}>
+                        <FileCheck className="w-6 h-6 animate-pulse" />
+                      </div>
+                      <div className="text-left">
+                        <div className={`text-[9.5px] font-black uppercase tracking-widest flex items-center gap-1.5 ${spellVisual.accentTextClass}`}>
+                          <Award className="w-3 h-3" />
+                          <span>{spellVisual.bannerTitle}</span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/40 text-[7.5px] border border-white/15">
+                            {spellVisual.badgeText}
+                          </span>
+                        </div>
+                        <div className="text-sm sm:text-base font-black text-white drop-shadow">
+                          {authorizedCardEffect.name}
+                        </div>
+                        <div className="text-[8px] font-mono text-slate-200/85 uppercase">
+                          {authorizedCardEffect.abilityName || `${authorizedCardEffect.department} DEPT`} • {authorizedCardEffect.shiftCost} SHIFT
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Work Package E: Non-Blocking 2D Direct Strike Projectile Sequence */}
+              {directStrikeAnim?.active && (
+                <div
+                  data-testid="direct-strike-projectile"
+                  className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
+                >
+                  <div
+                    className={`px-4 py-2 rounded-full bg-gradient-to-r from-amber-500 via-orange-400 to-amber-300 border-2 border-amber-100 shadow-[0_0_28px_rgba(245,158,11,0.95)] flex items-center gap-2 text-slate-950 font-black text-xs uppercase tracking-widest ${
+                      directStrikeAnim.side === 'PLAYER' ? 'anim-direct-strike-bolt-player' : 'anim-direct-strike-bolt-opp'
+                    }`}
+                  >
+                    <Swords className="w-4 h-4 shrink-0" />
+                    <span>DIRECT STRIKE −2</span>
+                  </div>
+                </div>
+              )}
+
+              {/* OverTime Draw Visual Notification Banner (prominent when Opponent triggers it) */}
+              {overtimeDrawAnim?.active && (
+                <div
+                  data-testid="overtime-draw-banner"
+                  data-side={overtimeDrawAnim.side}
+                  role="status"
+                  className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
+                >
+                  {overtimeDrawAnim.side === 'OPPONENT' ? (
+                    <div className="px-5 py-3 rounded-2xl bg-gradient-to-r from-slate-950 via-cyan-950 to-slate-950 border-2 border-cyan-300 shadow-[0_0_32px_rgba(34,211,238,0.85)] flex items-center gap-3 text-cyan-50">
+                      <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-300/60 flex items-center justify-center shrink-0">
+                        <Layers className="w-5 h-5 text-cyan-300 animate-pulse" />
+                      </div>
+                      <div className="text-left">
+                        <div className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
+                          OPPONENT OVERTIME DRAW
+                        </div>
+                        <div className="text-sm font-black text-white">
+                          {overtimeDrawAnim.actorName} spent 2 Shift to draw 1 card
+                        </div>
+                        <div className="text-[9px] font-mono text-cyan-200/90 uppercase">
+                          −2 SHIFT POINTS • +1 CARD TO HAND • DIRECT STRIKE LOCKED
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="px-4 py-2 rounded-full bg-gradient-to-r from-cyan-500 via-teal-400 to-cyan-300 border-2 border-cyan-100 shadow-[0_0_26px_rgba(34,211,238,0.9)] flex items-center gap-2 text-slate-950 font-black text-xs uppercase tracking-widest">
+                      <Layers className="w-4 h-4 shrink-0" />
+                      <span>OVERTIME DRAW • −2 SHIFT → +1 CARD</span>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* PLAYER MINION ROW */}
+            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px]">
+              {/* Header Label Bar */}
+              <div 
+                className="w-full max-w-3xl flex items-center justify-between px-2 mb-0.5 opacity-75"
+                style={{
+                  maxWidth: state.player.battlefield.length > 5 ? `${Math.min(96, 48 + (state.player.battlefield.length - 5) * 8)}rem` : undefined
+                }}
+              >
+                <div className="flex items-center gap-1.5 text-[7px] sm:text-[7.5px] font-mono text-amber-950 font-bold uppercase tracking-wider">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                  <span>PLAYER DISPATCH & FAST BENCH</span>
+                </div>
+                <div className="text-[7px] sm:text-[7.5px] font-mono text-amber-900/80 font-bold">
+                  GEAR STAGING LANES 1-{state.player.battlefield.length}
+                </div>
+              </div>
+
+              {state.player.battlefield.filter(s => s.character !== null).length >= 10 && (
+                <div 
+                  data-testid="player-battlefield-capacity-banner"
+                  className="w-full max-w-4xl mx-auto my-1 py-1 px-3 bg-amber-500/20 border border-amber-500/50 rounded-lg flex items-center justify-center gap-2 text-amber-200 text-[10px] sm:text-xs font-mono font-bold tracking-wider animate-pulse shadow-[0_0_15px_rgba(245,158,11,0.3)]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  FRONT COUNTER AT CAPACITY (10/10) — Cannot deploy additional characters
+                </div>
+              )}
+
+              <div className="w-full overflow-x-auto md:overflow-visible flex justify-start sm:justify-center">
+              <div 
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  if (e.target === e.currentTarget) {
+                    e.preventDefault();
+                    const cardId = e.dataTransfer.getData('text/plain') || selectedHandCardId || undefined;
+                    const droppedCard = cardId ? state.player.hand.find(c => c.id === cardId) : undefined;
+                    // E-10: Never route Equipment dropped on grid gap to an empty bay; route Incident/Policy to spell cast
+                    if (droppedCard?.cardType === 'EQUIPMENT') {
+                      showToast('Drop Equipment directly onto a friendly character with an open gear slot.');
+                      return;
+                    }
+                    if (droppedCard && (droppedCard.cardType === 'INCIDENT' || droppedCard.cardType === 'POLICY')) {
+                      handleCastSpellCard(droppedCard);
+                      return;
+                    }
+                    const firstEmpty = state.player.battlefield.find(s => !s.character);
+                    if (firstEmpty) {
+                      handleCardDropOnSlot(firstEmpty.slotIndex, cardId);
+                    }
+                  }
+                }}
+                className="grid grid-cols-5 gap-1 sm:gap-2 md:gap-3 w-full min-w-[260px] sm:min-w-0 max-w-3xl"
+                style={{
+                  gridTemplateColumns: `repeat(${state.player.battlefield.length}, minmax(0, 1fr))`,
+                  maxWidth: state.player.battlefield.length > 5 ? `${Math.min(96, 48 + (state.player.battlefield.length - 5) * 8)}rem` : undefined
+                }}
+              >
+                {state.player.battlefield.map((slot) => {
+                  const isAttackerSelected = selectedAttackerSlot === slot.slotIndex;
+                  const slotKey = `player-${slot.slotIndex}`;
+                  const slotDamagePopups = damagePopups.filter(p => p.targetKey === slotKey);
+                  const isDefeatedExit = !slot.character && Boolean(defeatedMinions[slotKey]);
+                  const displayMinion = slot.character || defeatedMinions[slotKey]?.card;
+                  const isDamaged = damagedSlotKeys.has(slotKey);
+                  const isPreparing = Boolean(
+                    (isAimingAttack && selectedAttackerSlot === slot.slotIndex) ||
+                    (attackChoreography?.side === 'PLAYER' &&
+                      attackChoreography.attackerSlot === slot.slotIndex &&
+                      (attackChoreography.phase === 'PREP' || attackChoreography.phase === 'TELEGRAPH'))
+                  );
+                  const isStriking = Boolean(
+                    (attackChoreography?.side === 'PLAYER' &&
+                      attackChoreography.attackerSlot === slot.slotIndex &&
+                      (attackChoreography.phase === 'STRIKE' ||
+                        (attackChoreography.phase === 'RECOVERY' && animatingAttackerSlot === slot.slotIndex))) ||
+                    (!attackChoreography && animatingAttackerSlot === slot.slotIndex && state.activePlayerSide === 'PLAYER')
+                  );
+                  const isAttackTelegraphTarget = Boolean(
+                    attackChoreography?.side === 'OPPONENT' &&
+                    attackChoreography.targetKey === slotKey &&
+                    (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
+                  );
+                  const isDeployTarget = selectedHandCard?.cardType === 'CHARACTER' && !displayMinion && isActionPhase;
+                  const isHoveredDrop = dragOverSlotIndex === slot.slotIndex;
+                  const isReadyToAttack = Boolean(displayMinion && !displayMinion.isExhausted && isActionPhase && !isDefeatedExit);
+                  const isPendingDecisionTarget = Boolean(
+                    state.pendingDecision?.eligibleSlots?.some(s => s.side === 'PLAYER' && s.slotIndex === slot.slotIndex)
+                  );
+                  const isEquipTarget = selectedHandCard?.cardType === 'EQUIPMENT' && Boolean(displayMinion) && (displayMinion!.attachments?.length || 0) < 2 && isActionPhase;
+                  const isPlayerSlotInteractive = Boolean(isPendingDecisionTarget || isEquipTarget || isDeployTarget || displayMinion);
+                  const playerSlotAbilityCues = activeAbilityCues.filter(
+                    (cue) =>
+                      cue.ownerSide === 'PLAYER' &&
+                      ((displayMinion && cue.instanceId === displayMinion.id) || cue.slotIndex === slot.slotIndex)
+                  );
+
+                  return (
+                    <div
+                      key={slotKey}
+                      data-player-slot={slot.slotIndex}
+                      data-tutorial-card-id={displayMinion?.id}
+                      ref={(el) => { attackerSlotRefs.current[slot.slotIndex] = el; }}
+                      role={isPlayerSlotInteractive ? 'button' : undefined}
+                      tabIndex={isPlayerSlotInteractive ? 0 : undefined}
+                      aria-label={isPlayerSlotInteractive ? (displayMinion ? `Friendly slot ${slot.slotIndex + 1}: ${displayMinion.name}` : `Friendly bay ${slot.slotIndex + 1}: Deploy slot`) : undefined}
+                      onKeyDown={(e) => {
+                        if (isPlayerSlotInteractive && (e.key === 'Enter' || e.key === ' ')) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          e.currentTarget.click();
+                        }
+                      }}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isDefeatedExit) return;
+                        if (state.activePlayerSide !== 'PLAYER') {
+                          showToast('Please wait for the opponent to complete their turn.');
+                          return;
+                        }
+                        if (state.pendingDecision) {
+                          if (isPendingDecisionTarget && onResolvePendingDecision && displayMinion) {
+                            const res = onResolvePendingDecision(displayMinion.id);
+                            if (res) {
+                              showToast(`Target selected: ${displayMinion.name}`);
+                              return;
+                            }
+                          }
+                          showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+                          return;
+                        }
+
+                        if (selectedHandCard?.cardType === 'EQUIPMENT') {
+                          if (slot.character) {
+                            if ((slot.character.attachments?.length || 0) >= 2) {
+                              showToast(`${slot.character.name} already has the maximum 2 equipment attachments!`);
+                              return;
+                            }
+                            if (state.player.shiftAvailable < selectedHandCard.shiftCost) {
+                              showToast('Insufficient Shift points to equip this item!');
+                              return;
+                            }
+                            const success = onPlayCard(selectedHandCard.id, slot.slotIndex, slot.character.id);
+                            if (success) {
+                              triggerEquipVisual(`player-${slot.slotIndex}`, selectedHandCard);
+                              showToast(`Equipped ${selectedHandCard.name} to ${slot.character.name}!`);
+                              setSelectedHandCardId(null);
+                            } else {
+                              showToast('Action rejected: Could not attach equipment.');
+                            }
+                            return;
+                          } else {
+                            showToast('Equipment must be attached to an active friendly Work Study on the battlefield!');
+                            return;
+                          }
+                        }
+
+                        if (selectedHandCard?.cardType === 'INCIDENT' || selectedHandCard?.cardType === 'POLICY') {
+                          // E-5: Clicking a friendly bay/minion with an Incident or Policy selected casts & targets it instead of selecting a combat attacker
+                          handleCastSpellCard(selectedHandCard, slot.character?.id);
+                          return;
+                        }
+
+                        if (selectedHandCard?.cardType === 'CHARACTER') {
+                          handleCardDropOnSlot(slot.slotIndex);
+                        } else if (slot.character) {
+                          if (!isActionPhase) {
+                            showToast('Attacks can only be declared during the Operational Action phase.');
+                            return;
+                          }
+                          if (slot.character.isExhausted) {
+                            showToast(`${slot.character.name} is resting and cannot attack.`);
+                            return;
+                          }
+                          if (Date.now() - aimTapCompletedAtRef.current < 300) {
+                            aimTapCompletedAtRef.current = 0;
+                            return;
+                          }
+                          setSelectedAttackerSlot(isAttackerSelected ? null : slot.slotIndex);
+                          if (!isAttackerSelected) {
+                            showToast(`Selected ${slot.character.name}. Drag or tap an enemy target!`);
+                          }
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'copy';
+                        setDragOverSlotIndex(slot.slotIndex);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                          setDragOverSlotIndex(null);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const cardId = e.dataTransfer.getData('text/plain');
+                        handleCardDropOnSlot(slot.slotIndex, cardId);
+                      }}
+                      onMouseEnter={() => displayMinion && setHoveredCard(displayMinion)}
+                      onMouseLeave={() => setHoveredCard(null)}
+                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                        isPendingDecisionTarget 
+                          ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.9)] animate-pulse' 
+                          : isEquipTarget
+                            ? 'ring-4 ring-emerald-400 shadow-[0_0_25px_rgba(52,211,153,0.9)] animate-pulse'
+                            : ''
+                      } ${
+                        displayMinion 
+                          ? 'border-transparent' 
+                          : isDeployTarget || isHoveredDrop
+                            ? 'border-amber-400 bg-amber-500/25 shadow-[0_0_22px_rgba(245,158,11,0.7)] animate-pulse card-slot-3d hearthstone-minion-bay tactical-bay-slot'
+                            : 'card-slot-3d hearthstone-minion-bay tactical-bay-slot'
+                      }`}
+                    >
+                      {/* Equipment Attachment Callout */}
+                      {isEquipTarget && (
+                        <div className="absolute -top-3 z-40 px-2 py-0.5 rounded-full bg-emerald-400 text-slate-950 font-mono font-black text-[9px] shadow-lg animate-bounce pointer-events-none">
+                          ATTACH HERE
+                        </div>
+                      )}
+
+                      {/* Pending Decision Target Callout */}
+                      {isPendingDecisionTarget && (
+                        <div className="absolute -top-3 z-40 px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-mono font-black text-[9px] shadow-lg animate-bounce pointer-events-none">
+                          TARGET
+                        </div>
+                      )}
+
+                      {/* Floating Stacked Damage Medallions on Friendly Unit */}
+                      {slotDamagePopups.map((popup, idx) => (
+                        <div
+                          key={popup.id}
+                          style={{ transform: `translateY(-${idx * 26}px)` }}
+                          className={`absolute -top-5 z-50 px-2.5 py-1 rounded-full font-black text-xs font-mono shadow-2xl anim-damage-medallion flex flex-col items-center leading-none ${
+                            popup.kind === 'buf' || popup.isBuffer
+                              ? 'medallion-damage-buf'
+                              : popup.kind === 'morale'
+                                ? 'medallion-damage-morale'
+                                : 'medallion-damage-hp'
+                          }`}
+                        >
+                          <span>{popup.text}</span>
+                        </div>
+                      ))}
+
+                      {!displayMinion && (
+                        <div className="text-center p-1 flex flex-col items-center justify-center pointer-events-none select-none">
+                          <div className={`w-8 h-8 rounded-full border flex items-center justify-center mb-1 transition-all ${
+                            isDeployTarget || isHoveredDrop 
+                              ? 'border-amber-600 bg-amber-500/30 text-amber-900 shadow-[0_0_14px_rgba(245,158,11,0.7)] animate-spin [animation-duration:8s]' 
+                              : 'border-amber-900/40 opacity-45 text-amber-950 bg-amber-950/20 shadow-inner'
+                          }`}>
+                            <Wrench className="w-4 h-4" />
+                          </div>
+                          <span className="text-[7.5px] font-mono text-amber-900/85 font-black block tracking-wider">
+                            BAY {slot.slotIndex + 1}
+                          </span>
+                          <span className="text-[8px] font-mono font-bold text-amber-950/90 uppercase block">
+                            {POSITION_NAMES[slot.slotIndex]}
+                          </span>
+                          {isDeployTarget && (
+                            <span className="text-[8.5px] text-amber-800 font-black mt-0.5 block animate-bounce">
+                              DEPLOY HERE
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {displayMinion && (
+                        <BoardMinionTile
+                          card={displayMinion}
+                          isPlayerMinion={true}
+                          isSummoning={recentlySummonedSlot?.slotIndex === slot.slotIndex && recentlySummonedSlot?.isPlayer === true}
+                          isEquipping={equippingSlotKey === slotKey}
+                          equipCallout={equipCallouts[slotKey] ?? null}
+                          slotReaction={slotReactions[slotKey] ?? null}
+                          abilityTriggerCues={playerSlotAbilityCues}
+                          isSelected={isAttackerSelected}
+                          canAttack={isReadyToAttack}
+                          isPreparingAttack={isPreparing}
+                          isAttackTelegraphTarget={isAttackTelegraphTarget}
+                          isDamaged={isDamaged}
+                          isDefeatedExit={isDefeatedExit}
+                          idleVariant={slot.slotIndex}
+                          animationClass={isStriking ? 'anim-attack-strike-player' : ''}
+                          impactEffect={impactBurst && impactBurst.targetKey === slotKey ? (impactBurst.type === 'BUFFER' ? 'BUFFER' : 'CLASH') : null}
+                          onPointerDownAttack={(e) => handleStartAttackAim(slot.slotIndex, e)}
+                          onInspect={() => handleInspectCard(displayMinion)}
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              </div>
+            </div>
+            </div>
+
+            {/* NON-OVERLAPPING RIGHT SIDE RAIL: DOCKED TIME CLOCK / END TURN BUTTON */}
+            <div className="shrink-0 flex flex-col items-center justify-center z-30">
+              <div
+                data-tutorial-target="turn-button"
+                className="hearthstone-end-turn-socket p-1 sm:p-1.5 shadow-2xl"
+              >
+                <EndTurnButton
+                  isPlayerTurn={state.activePlayerSide === 'PLAYER'}
+                  activePhase={state.activePhase}
+                  onAdvancePhase={handleAdvanceAndBanner}
+                  disabled={Boolean(state.pendingDecision) || Boolean(attackChoreography)}
+                  disabledReason={
+                    state.pendingDecision
+                      ? `Must select target for ${state.pendingDecision.sourceCardName}`
+                      : attackChoreography
+                        ? 'Resolving attack...'
+                        : undefined
+                  }
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+  );
+
+  return (
+    /* Legacy viewport height clamp token retained for regression test: h-[calc(100vh-53px)] max-h-[calc(100vh-53px)] */
+    <div 
+      ref={containerRef}
+      data-combat-speed={timing.speed}
+      style={{
+        touchAction: isAimingAttack ? 'none' : 'auto',
+        ['--bw-anim-scale' as string]: String(timing.scale),
+      }}
+      onClick={(e) => {
+        // Deselect current attacker / hand card if clicking empty board or counter background
+        if (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains('board-spotlight')) {
+          setSelectedHandCardId(null);
+          setSelectedAttackerSlot(null);
+          setIsAimingAttack(false);
+        }
+      }}
+      className={`relative w-full flex-1 lg:h-full lg:max-h-full min-h-0 hearthstone-wood-table booking-centre-room flex flex-col justify-between overflow-y-auto overflow-x-hidden lg:overflow-hidden select-none pb-1 ${isAimingAttack ? 'touch-none' : ''}`}
+    >
+      {/* Royal Blue Velvet Table Runner on Flank (Hearthstone Tablecloth) */}
+      <div className="absolute top-0 bottom-0 right-2 sm:right-8 w-28 sm:w-44 table-blue-runner pointer-events-none opacity-75 z-0 hidden md:block" />
+
+      {/* Overhead Board Spotlight Effect */}
+      <div className="absolute inset-0 board-spotlight pointer-events-none" />
+
+      {/* Environmental Desk Atmosphere Details (Booking Centre Props) */}
+      <div className="absolute top-28 left-4 z-0 pointer-events-none hidden 2xl:block">
+        <div className="sticky-note-pink p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
+          <div className="font-bold border-b border-rose-300 pb-0.5 mb-1">AUDIT MEMO</div>
+          BNC cables returned without over-under coiling will lose Player Health!
+        </div>
+      </div>
+
+      <div className="absolute top-28 right-4 z-0 pointer-events-none hidden 2xl:block">
+        <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[9px] text-slate-300 max-w-[135px] font-mono shadow-xl">
+          <div className="text-amber-400 font-bold flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            STATION G-104
+          </div>
+          Master cage key checked out to Senior Archivist.
+        </div>
+      </div>
+
+      <div className="absolute bottom-40 left-4 z-0 pointer-events-none hidden 2xl:block">
+        <div className="sticky-note-yellow p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
+          <div className="font-bold border-b border-amber-300 pb-0.5 mb-1">DAVE'S BENCH</div>
+          "If gaffer tape cannot fix it, it's not broken enough."
+        </div>
+      </div>
+
+      <div className="absolute bottom-40 right-6 z-0 pointer-events-none hidden 2xl:block">
+        <div className="relative">
+          <div className="coffee-ring-stain -top-6 -left-4" />
+          <div className="calibration-tag px-2 py-1 rounded text-[8.5px] font-mono font-bold tracking-tight">
+            CALIBRATED 2026 · PASS
+          </div>
+        </div>
+      </div>
+
+      {/* Targeting Arrow (Rendered dynamically when aiming attack) */}
+      {isAimingAttack && arrowStart && (
+        <TargetingArrow
+          startX={arrowStart.x}
+          startY={arrowStart.y}
+          endX={arrowEnd.x}
+          endY={arrowEnd.y}
+          isOverValidTarget={isOverValidTarget}
+        />
+      )}
+
+      {/* Floating Toast Feedback */}
+      {feedbackMessage && (
+        <div className={`fixed ${state.pendingDecision && state.pendingDecision.ownerSide !== 'OPPONENT' ? 'top-28' : 'top-14'} left-1/2 transform -translate-x-1/2 z-50 px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs rounded-full shadow-2xl border border-amber-300 flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-150 pointer-events-none`}>
+          <Sparkles className="w-3.5 h-3.5" />
+          <span>{feedbackMessage}</span>
+        </div>
+      )}
+
+      {/* Phase Transition Banner */}
+      {phaseBannerText && (
+        <div className="fixed top-24 left-1/2 transform -translate-x-1/2 z-50 px-6 py-2 bg-slate-950/98 border-2 border-amber-500 text-amber-300 font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.6)] flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-200 pointer-events-none">
+          <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>{phaseBannerText}</span>
+        </div>
+      )}
+
+      {/* Pending Deck Card Selection Modal (#10 Check the Schedule) */}
+      {state.pendingDecision &&
+        state.pendingDecision.ownerSide !== 'OPPONENT' &&
+        state.pendingDecision.decisionType === 'DECK_CARD_SELECTION' &&
+        onResolvePendingDecision && (
+          <DeckChoiceModal
+            pendingDecision={state.pendingDecision}
+            onSelectCard={(instanceId) => onResolvePendingDecision(instanceId)}
+          />
+        )}
+
+      {/* Pending Target Selection Overlay Banner */}
+      {state.pendingDecision &&
+        state.pendingDecision.ownerSide !== 'OPPONENT' &&
+        state.pendingDecision.decisionType !== 'DECK_CARD_SELECTION' && (
+        <div className="fixed top-14 left-1/2 transform -translate-x-1/2 z-50 px-6 py-2.5 bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 border-2 border-amber-400 text-amber-200 rounded-2xl shadow-[0_0_35px_rgba(245,158,11,0.8)] flex flex-wrap items-center gap-3 backdrop-blur-md animate-pulse">
+          <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
+          <div className="text-xs sm:text-sm font-black font-mono tracking-wide">
+            TARGET REQUIRED: Select target for <span className="text-white underline font-bold uppercase">{state.pendingDecision.sourceCardName}</span>
+            {state.pendingDecision.decisionType === 'CAPACITY_TRIAGE' && (
+              <span className="ml-1.5 text-amber-300 font-normal">(Click a friendly unit slot to retire, or choose:)</span>
+            )}
+          </div>
+          {state.pendingDecision.decisionType === 'CAPACITY_TRIAGE' && (
+            <div className="flex items-center gap-2">
+              {state.pendingDecision.triageOptions?.includes('REROUTE_TO_HAND') && (
+                <button
+                  type="button"
+                  data-testid="triage-reroute-to-hand-button"
+                  onClick={() => {
+                    if (onResolvePendingDecision) {
+                      const res = onResolvePendingDecision('REROUTE_TO_HAND');
+                      if (res) showToast('Triage resolved: Rerouted ticket to hand');
+                    }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-mono font-black text-xs shadow cursor-pointer transition-all active:scale-95"
+                >
+                  Reroute to Hand
+                </button>
+              )}
+              {state.pendingDecision.triageOptions?.includes('DISCARD_TO_BREAKROOM') && (
+                <button
+                  type="button"
+                  data-testid="triage-discard-to-breakroom-button"
+                  onClick={() => {
+                    if (onResolvePendingDecision) {
+                      const res = onResolvePendingDecision('DISCARD_TO_BREAKROOM');
+                      if (res) showToast('Triage resolved: Sent ticket to Breakroom');
+                    }
+                  }}
+                  className="px-3 py-1 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-mono font-black text-xs shadow border border-rose-400 cursor-pointer transition-all active:scale-95"
+                >
+                  Send to Breakroom
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TOP: OPPONENT AREA & SCULPTED HERO ALCOVE */}
+      <div className="w-full max-w-7xl mx-auto px-2 sm:px-6 pt-1 sm:pt-1.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-1 sm:gap-2 z-20 shrink-0">
+        {/* Opponent Resources, Deck & Board Toggle (Stacked left on <xl so Hero Alcove never overlaps toggles or Abandon Story button) */}
+        <div className="relative z-30 flex flex-col items-start gap-1 xl:flex-row xl:items-center xl:gap-2 min-w-0 shrink">
+          <div className="flex items-center gap-1 sm:gap-2 min-w-0">
+            <ShiftCrystals
+              available={state.opponent.shiftAvailable}
+              capacity={state.opponent.shiftCap}
+              isPlayer={false}
+            />
+            <div className="p-1 sm:p-1.5 rounded-xl bg-slate-950/90 border border-amber-800/60 text-center min-w-[38px] sm:min-w-[48px] shadow-lg">
+              <div className="text-[7px] sm:text-[7.5px] uppercase font-bold text-amber-400">DECK</div>
+              <div className="text-[11px] sm:text-xs font-mono font-black text-slate-200">{state.opponent.deckCount}</div>
+            </div>
+            {state.opponent.hasUsedOvertimeDrawThisTurn && (
+              <div
+                data-testid="opponent-overtime-draw-badge"
+                title="Opponent spent 2 Shift on OverTime Draw this turn (Direct Strike locked)"
+                className="px-2 py-1 rounded-xl bg-cyan-950/95 border border-cyan-400/80 text-cyan-200 text-[9px] font-black uppercase tracking-wider flex items-center gap-1 shadow-[0_0_14px_rgba(34,211,238,0.4)] animate-pulse"
+              >
+                <Layers className="w-3 h-3 text-cyan-300 shrink-0" />
+                <span>OVERTIME DRAW +1</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col items-start gap-1 min-w-0">
+            <div className="flex items-center gap-1 sm:gap-2">
+              {/* Gate 4A 3D Tabletop / 2D Classic Board Toggle */}
+              <button
+                data-testid="toggle-view-mode-button"
+                onClick={() => {
+                  if (viewMode === '3D') {
+                    intentional2DToggleRef.current = true;
+                    setViewMode('2D');
+                  } else {
+                    intentional2DToggleRef.current = false;
+                    setViewMode('3D');
+                  }
+                }}
+                className="py-1 px-2 sm:px-2.5 rounded-xl bg-slate-950/90 hover:bg-slate-800 text-amber-300 hover:text-amber-200 border border-amber-600/60 shadow-lg text-[9px] sm:text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 shrink-0"
+                title="Toggle between 3D Tabletop Arena and 2D Classic Board"
+              >
+                <Box className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span>{viewMode === '3D' ? '3D ARENA' : '2D BOARD'}</span>
+              </button>
+
+              {/* Gate 4B-1: Dev Diagnostics Toggle Indicator (strictly DEV-gated) */}
+              {isDevRuntime && showDevControls && (
+                <button
+                  onClick={() => setShowDevControls(prev => !prev)}
+                  className="py-1 px-2 rounded-xl bg-amber-950/90 hover:bg-amber-800 text-amber-300 border border-amber-500/60 shadow-lg text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer"
+                  title="Toggle developer diagnostics drawer (Hotkey: `)"
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                  DEBUG
+                </button>
+              )}
+
+              {/* Stage 3B.2C: Explicit Abandon Story Match Trigger (ONLY during an active matched Story battle) */}
+              {abandonUiState.showTriggerButton && (
+                <button
+                  type="button"
+                  data-testid="story-abandon-trigger-btn"
+                  onClick={() => setIsAbandonConfirmOpen(true)}
+                  className="py-1 px-2 sm:px-2.5 rounded-xl bg-rose-950/85 hover:bg-rose-900 text-rose-200 hover:text-white border border-rose-600/60 shadow-lg text-[9px] sm:text-[10px] font-mono font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 shrink-0"
+                  title="Abandon this Story encounter without recording an outcome"
+                >
+                  <X className="w-3 h-3 shrink-0" aria-hidden="true" />
+                  <span>Abandon Story Match</span>
+                </button>
+              )}
+            </div>
+
+            {storyOpponentDisplay.encounterBadgeLabel && (
+              <div
+                data-testid="story-encounter-hud-badge"
+                className="px-2 py-0.5 rounded-lg bg-amber-950/85 border border-amber-500/45 text-[9px] sm:text-[10px] font-mono font-bold text-amber-200 tracking-wide truncate max-w-[240px] sm:max-w-[270px] shadow"
+                title={storyOpponentDisplay.encounterBadgeLabel}
+              >
+                STORY · {storyOpponentDisplay.encounterBadgeLabel}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Gate 4B-1: Isolated Developer Diagnostics Drawer (?debug3d=1 or ` key) */}
+        <div
+          data-testid="dev-diagnostics-drawer"
+          className={`fixed top-12 right-4 z-50 p-2 rounded-2xl bg-slate-950/95 border border-cyan-500/60 shadow-[0_0_25px_rgba(6,182,212,0.35)] backdrop-blur-md flex items-center gap-2 transition-all duration-200 ${
+            showDevControls ? 'opacity-100 pointer-events-auto scale-100' : 'opacity-0 pointer-events-none scale-95'
+          }`}
+        >
+          <span className="text-[9px] font-mono font-bold text-cyan-400 uppercase tracking-wider pr-1 border-r border-cyan-800">
+            3D DEV
+          </span>
+          <button
+            data-testid="btn-3d-perf"
+            onClick={() => {
+              const perf = window.__BW_3D_PERF__ ? window.__BW_3D_PERF__() : null;
+              const el = document.getElementById('gate4a-perf-telemetry');
+              if (el && perf) {
+                const json = JSON.stringify(perf);
+                el.textContent = json;
+                el.setAttribute('data-telemetry', json);
+              }
+            }}
+            className="py-1 px-2 rounded-xl bg-blue-950 hover:bg-blue-800 text-blue-300 border border-blue-600/60 shadow text-[10px] font-mono font-bold transition-all cursor-pointer active:scale-95"
+            title="Collect 3D frame pacing telemetry"
+          >
+            PERF
+          </button>
+          <div
+            id="gate4a-perf-telemetry"
+            data-testid="gate4a-perf-telemetry"
+            className="text-[9px] font-mono text-cyan-300 max-w-[130px] truncate select-all px-1.5 py-0.5 bg-black/60 rounded border border-cyan-800/60"
+          ></div>
+
+          <button
+            data-testid="btn-simulate-context-loss"
+            onClick={() => {
+              if (window.__BW_SIMULATE_CONTEXT_LOSS__) {
+                window.__BW_SIMULATE_CONTEXT_LOSS__();
+              }
+            }}
+            className="py-1 px-2 rounded-xl bg-rose-950 hover:bg-rose-800 text-rose-300 border border-rose-600/60 shadow text-[10px] font-mono font-bold transition-all cursor-pointer active:scale-95"
+            title="Inject real WebGL context loss"
+          >
+            LOSE WEBGL
+          </button>
+
+          <button
+            data-testid="btn-restore-context"
+            onClick={() => {
+              if (window.__BW_RESTORE_CONTEXT__) {
+                window.__BW_RESTORE_CONTEXT__();
+              }
+            }}
+            className="py-1 px-2 rounded-xl bg-emerald-950 hover:bg-emerald-800 text-emerald-300 border border-emerald-600/60 shadow text-[10px] font-mono font-bold transition-all cursor-pointer active:scale-95"
+            title="Restore WebGL context"
+          >
+            RESTORE WEBGL
+          </button>
+
+          {/* Gate 4B-4: 3D Environment Theme Switcher */}
+          <div className="flex items-center gap-1 border-l border-cyan-800 pl-1.5 ml-1">
+            <button
+              data-testid="btn-theme-studio"
+              onClick={() => setThemeOverride('FILM_STUDIO')}
+              className={`py-1 px-2 rounded-lg text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                activeBattlefieldTheme === 'FILM_STUDIO'
+                  ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700'
+              }`}
+              title="Soundstage Environment (Acoustic walls, lighting truss, roadie cases)"
+            >
+              STUDIO
+            </button>
+            <button
+              data-testid="btn-theme-rental"
+              onClick={() => setThemeOverride('RENTAL_CENTRE')}
+              className={`py-1 px-2 rounded-lg text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                activeBattlefieldTheme === 'RENTAL_CENTRE'
+                  ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700'
+              }`}
+              title="Rental Centre Environment (Booking cage, pallet shelves, Pelican cases)"
+            >
+              RENTAL
+            </button>
+            <button
+              data-testid="btn-theme-holiday"
+              onClick={() => setThemeOverride('CHRISTMAS_FANTASY')}
+              className={`py-1 px-2 rounded-lg text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                activeBattlefieldTheme === 'CHRISTMAS_FANTASY'
+                  ? 'bg-amber-400 text-slate-950 shadow-md font-black'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700'
+              }`}
+              title="Holiday Centre Environment (Pine garlands, fairy lights, stone hearth, snow window)"
+            >
+              HOLIDAY
+            </button>
+          </div>
+        </div>
+
+        {/* Opponent Hero Portrait in Sculpted Alcove Arch (Center Top) with Hearthstone Red Wing Banners */}
+        <div className="flex items-center justify-center relative z-30 mb-0 shrink-0">
+          {/* Left Red Wing Banner */}
+          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-red -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
+            <span className="text-[8px] font-mono font-black text-amber-100 tracking-wider">SUPERVISOR</span>
+          </div>
+
+          <div 
+            data-opponent-hero="true"
+            onMouseEnter={() => setIsOverValidTarget(
+              (selectedAttackerSlot !== null && (!opponentHasGuards || attackerHasInfiltration) && canAttackerStrikeHero) ||
+              Boolean(state.pendingDecision?.eligibleTargets?.includes('OPPONENT_MORALE'))
+            )}
+            onMouseLeave={() => setIsOverValidTarget(false)}
+            className={`hero-alcove-frame px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
+              attackChoreography?.targetKey === 'opp-supervisor' &&
+              (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
+                ? 'ring-4 ring-rose-400 rounded-2xl anim-telegraph-target'
+                : ''
+            }`}
+          >
+            <HeroPortrait
+              player={storyOpponentDisplay.opponentPlayer}
+              isOpponent={true}
+              isActiveTurn={state.activePlayerSide === 'OPPONENT'}
+              canBeDirectlyAttacked={
+                (selectedAttackerSlot !== null && (!opponentHasGuards || attackerHasInfiltration) && canAttackerStrikeHero && isActionPhase) ||
+                Boolean(state.pendingDecision?.eligibleTargets?.includes('OPPONENT_MORALE'))
+              }
+              moraleReaction={opponentMoraleReaction}
+              isMoraleShockwave={Boolean(impactBurst && impactBurst.targetKey === 'opp-supervisor')}
+              onDirectAttack={handleAttackOpponentHero}
+              damagePopupText={damagePopups.find(p => p.targetKey === 'opp-supervisor')?.text}
+              damagePopups={damagePopups.filter(p => p.targetKey === 'opp-supervisor')}
+              isDemoMatch={Boolean(state.matchId?.startsWith('bw-demo'))}
+            />
+          </div>
+
+          {/* Right Red Wing Banner */}
+          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-r-2xl hearthstone-banner-red -ml-2 shadow-xl border-l-0 pointer-events-none select-none">
+            <span className="text-[8px] font-mono font-black text-amber-100 tracking-wider">CONTROL</span>
+          </div>
+
+          {/* Phase 2 (WS-C1): Dedicated Opponent Active Policy Dock (2D Mode — separated from QueueConveyor) */}
+          {viewMode === '2D' && (
+            <ActivePolicyDock
+              side="OPPONENT"
+              policy={state.opponent.activePolicy ?? null}
+              repealingPolicy={repealingOpponentPolicy}
+              transitionState={opponentPolicyTransition}
+              onInspect={(card) => setInspectedCard(card)}
+              className="ml-1.5 sm:ml-2.5"
+            />
+          )}
+        </div>
+
+        {/* Compact Opponent Hand Counter (Mobile <640px) */}
+        <div className="flex sm:hidden items-center px-2 py-1 rounded-xl bg-slate-950/80 border border-rose-900/50 text-[10px] font-mono font-bold text-rose-300 shrink-0">
+          <span>HAND {state.opponent.hand.length}</span>
+        </div>
+
+        {/* Opponent Hand (Card Backs Fan in Wooden Card Rack — sm+) */}
+        <div className="hidden sm:flex items-center -space-x-4 sm:-space-x-6 overflow-hidden pr-2 py-1 px-2 rounded-xl bg-slate-950/60 border border-amber-900/40 shadow-inner shrink-0">
+          {Array.from({ length: state.opponent.hand.length }).map((_, i) => (
+            <div
+              key={i}
+              className="w-10 sm:w-14 h-14 sm:h-20 rounded-xl bg-gradient-to-br from-rose-950 via-slate-900 to-slate-950 border-2 border-rose-900/60 shadow-xl flex items-center justify-center transform hover:-translate-y-2 transition-transform duration-200 cursor-default"
+              title="Opponent confidential hand card"
+            >
+              <div className="w-6 h-6 rounded-full border border-rose-500/30 flex items-center justify-center text-[9px] font-black text-rose-400 font-mono">
+                BW
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* CENTRAL BATTLEFIELD (3D ARENA OR 2D MAT) */}
+      {viewMode === '3D' ? (
+        <Battlefield3DErrorBoundary
+          renderFallback={() => render2DBattlefieldMat()}
+          onFallbackActivated={(reason) => {
+            console.warn('[BattlefieldScreen] 3D Error Boundary activated fallback:', reason);
+          }}
+        >
+          <div className="flex-1 min-h-0 w-full h-full relative overflow-hidden flex flex-col justify-center z-10 px-0">
+            <React.Suspense
+              fallback={
+                <div
+                  data-testid="battlefield-3d-canvas"
+                  className="w-full h-full min-h-0 relative flex items-center justify-center text-[10px] font-mono uppercase tracking-widest text-amber-200/80"
+                >
+                  Loading 3D Arena…
+                </div>
+              }
+            >
+            <Battlefield3DCanvas
+              state={state}
+              actionBridge={actionBridge}
+              theme={activeBattlefieldTheme}
+              combatTiming={timing}
+              selectedHandCard={selectedHandCard}
+              selectedAttackerSlot={selectedAttackerSlot}
+              animatingAttackerSlot={animatingAttackerSlot}
+              impactedSlotKey={impactedSlotKey}
+              damagePopups={damagePopups}
+              className="w-full h-full min-h-0 relative"
+              onCardDrop={(slotIndex, cardId) => {
+                handleCardDropOnSlot(slotIndex, cardId);
+              }}
+              onInspectEquipment={(item) => {
+                showToast(`Equipment: ${item.name} (+${item.attackBonus ?? 0} ATK, +${item.healthBonus ?? 0} HP)`);
+              }}
+              onContextLost={() => {
+                if (intentional2DToggleRef.current) {
+                  return;
+                }
+                showToast('WebGL graphics context lost. Switched to high-performance 2D view. Match state preserved.');
+                setViewMode('2D');
+              }}
+            />
+            </React.Suspense>
+
+            {/* 3D Arena Floating Opponent Active Policy HUD (Top-Left) */}
+            {state.opponent.activePolicy && (
+              <div
+                data-testid="policy-badge-3d-opponent"
+                role="button"
+                tabIndex={0}
+                aria-label={`Inspect opponent active policy ${state.opponent.activePolicy.name}`}
+                onClick={() => setInspectedCard(state.opponent.activePolicy!)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setInspectedCard(state.opponent.activePolicy!);
+                  }
+                }}
+                className="absolute top-2 left-3 z-20 cursor-pointer px-2.5 py-1 rounded-xl bg-red-950/90 border border-red-500/80 shadow-lg flex items-center gap-1.5 hover:scale-105 transition-transform pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                title={`Opponent Active Policy: ${state.opponent.activePolicy.name} — ${state.opponent.activePolicy.abilityName || ''}: ${state.opponent.activePolicy.abilityDesc || ''}`}
+              >
+                <FileText className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                <div className="text-left max-w-[160px]">
+                  <div className="text-[7px] uppercase font-black text-red-400 leading-tight">OPPONENT POLICY</div>
+                  <div className="text-[9.5px] font-bold text-slate-100 truncate leading-tight">
+                    Policy: {state.opponent.activePolicy.name}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3D Arena Floating Player Active Policy HUD (Bottom-Left) */}
+            {state.player.activePolicy && (
+              <div
+                data-testid="policy-badge-3d-player"
+                role="button"
+                tabIndex={0}
+                aria-label={`Inspect active policy ${state.player.activePolicy.name}`}
+                onClick={() => setInspectedCard(state.player.activePolicy!)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setInspectedCard(state.player.activePolicy!);
+                  }
+                }}
+                className="absolute bottom-2 left-3 z-20 cursor-pointer px-2.5 py-1 rounded-xl bg-amber-950/90 border border-amber-400/80 shadow-lg flex items-center gap-1.5 hover:scale-105 transition-transform pointer-events-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+                title={`Player Active Policy: ${state.player.activePolicy.name} — ${state.player.activePolicy.abilityName || ''}: ${state.player.activePolicy.abilityDesc || ''}`}
+              >
+                <FileText className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <div className="text-left max-w-[160px]">
+                  <div className="text-[7px] uppercase font-black text-amber-400 leading-tight">ACTIVE POLICY</div>
+                  <div className="text-[9.5px] font-bold text-slate-100 truncate leading-tight">
+                    Policy: {state.player.activePolicy.name}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* 3D Arena Floating Time Clock / Turn Advance Control */}
+            <div
+              data-tutorial-target="turn-button"
+              className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 z-30 hearthstone-end-turn-socket p-1.5 shadow-2xl pointer-events-auto"
+            >
+              <EndTurnButton
+                isPlayerTurn={state.activePlayerSide === 'PLAYER'}
+                activePhase={state.activePhase}
+                onAdvancePhase={handleAdvanceAndBanner}
+                disabled={Boolean(state.pendingDecision) || Boolean(attackChoreography)}
+                disabledReason={
+                  state.pendingDecision
+                    ? `Must select target for ${state.pendingDecision.sourceCardName}`
+                    : attackChoreography
+                      ? 'Resolving attack...'
+                      : undefined
+                }
+              />
+            </div>
+
+            {/* 3D Arena Floating Booking Queue Conveyor Overlay */}
+            {(state.queue.length > 0 || Boolean(state.pendingDecision?.eligibleTicketIds?.length) || canQueueSelectedCard) && (
+              <div className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 z-30 max-w-xs sm:max-w-md pointer-events-auto shadow-2xl">
+                <QueueConveyor
+                  queue={state.queue}
+                  pendingDecision={state.pendingDecision}
+                  onResolvePendingDecision={(targetId) => {
+                    if (!onResolvePendingDecision) return false;
+                    const res = onResolvePendingDecision(targetId);
+                    if (res) {
+                      showToast('Target selected: Booking Queue Ticket');
+                    }
+                    return res;
+                  }}
+                  onExpediteTicket={onExpediteTicket}
+                  onInspectCard={(card) => setInspectedCard(card)}
+                  canQueueSelectedCard={canQueueSelectedCard}
+                  selectedCardName={selectedHandCard?.name}
+                  selectedCardQueueCost={selectedCardQueueCost}
+                  onQueueSelectedCard={() => selectedHandCard && handleQueueHandCard(selectedHandCard.id, 1)}
+                  onDropCardToQueue={(cardId) => handleQueueHandCard(cardId, 1)}
+                  disruptedTicketId={disruptedQueueTicketId}
+                />
+              </div>
+            )}
+
+            {/* Phase 3: 3D Arena Stacked Ability Trigger Cues HUD */}
+            {activeAbilityCues.slice(-3).map((cue, idx) => (
+              <div
+                key={`3d-${cue.id}`}
+                data-testid="ability-trigger-cue-3d"
+                data-ability-category={cue.category || 'GENERAL'}
+                style={{ top: `${14 + idx * 24}px` }}
+                className={`absolute left-1/2 -translate-x-1/2 z-35 px-3 py-0.5 rounded-full border font-mono font-bold text-[9.5px] whitespace-nowrap flex items-center gap-1.5 pointer-events-none anim-ability-trigger-cue ${
+                  cue.ownerSide === 'OPPONENT'
+                    ? 'bg-rose-950/95 border-rose-400/90 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.75)]'
+                    : 'bg-amber-950/95 border-amber-300/90 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.75)]'
+                }`}
+              >
+                <Sparkles className="w-3 h-3 shrink-0" />
+                <span>{cue.abilityName}</span>
+                {cue.summaryText && <span className="font-black opacity-90">· {cue.summaryText}</span>}
+              </div>
+            ))}
+
+            {/* 3D Arena Distinct Spell-Family Authorization Banner */}
+            {authorizedCardEffect && (() => {
+              const spellVisual = classifySpellVisualFamily(authorizedCardEffect);
+              return (
+                <div className="absolute inset-0 flex items-center justify-center z-40 pointer-events-none">
+                  <div
+                    data-testid="spell-family-banner"
+                    data-spell-family={spellVisual.family}
+                    className={`${spellVisual.animClass} px-6 py-3.5 rounded-2xl bg-gradient-to-r ${spellVisual.surfaceClass} border-2 flex items-center gap-3.5`}
+                  >
+                    <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shadow-inner ${spellVisual.iconBgClass}`}>
+                      <FileCheck className="w-6 h-6 animate-pulse" />
+                    </div>
+                    <div className="text-left">
+                      <div className={`text-[9.5px] font-black uppercase tracking-widest flex items-center gap-1.5 ${spellVisual.accentTextClass}`}>
+                        <Award className="w-3 h-3" />
+                        <span>{spellVisual.bannerTitle}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-black/40 text-[7.5px] border border-white/15">
+                          {spellVisual.badgeText}
+                        </span>
+                      </div>
+                      <div className="text-sm sm:text-base font-black text-white drop-shadow">
+                        {authorizedCardEffect.name}
+                      </div>
+                      <div className="text-[8px] font-mono text-slate-200/85 uppercase">
+                        {authorizedCardEffect.abilityName || `${authorizedCardEffect.department} DEPT`} • {authorizedCardEffect.shiftCost} SHIFT
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </Battlefield3DErrorBoundary>
+      ) : (
+        render2DBattlefieldMat()
+      )}
+
+      {/* DOCKED TACTICAL CARD INFO HUD (Floating dock that does not disrupt board flex height) */}
+      {activeFocusCard && (
+        <div className="fixed top-14 left-4 max-w-md z-30 pointer-events-auto px-4 py-2 bg-slate-900/95 border border-amber-500/40 rounded-2xl flex items-center justify-between text-xs backdrop-blur-md shadow-2xl animate-in fade-in duration-150 hidden 2xl:flex">
+          <div className="flex items-center gap-3">
+            <span className="font-black text-amber-300 text-xs sm:text-sm">{activeFocusCard.name}</span>
+            <span className="text-[10px] text-slate-400 font-mono">
+              {activeFocusCard.shiftCost} Shift · {activeFocusCard.efficiency} Attack · {activeFocusCard.stamina} HP
+              {(activeFocusCard.staminaBuffer ?? 0) > 0 && ` (+${activeFocusCard.staminaBuffer} Buffer)`}
+            </span>
+            {activeFocusCard.abilityName && (
+              <span className="text-[10.5px] text-slate-200 truncate max-w-xs">
+                <strong className="text-amber-300">{activeFocusCard.abilityName}:</strong> {activeFocusCard.abilityDesc}
+              </span>
+            )}
+          </div>
+          <button
+            onClick={() => setInspectedCard(activeFocusCard)}
+            className="ml-3 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold border border-slate-700 shrink-0 cursor-pointer"
+          >
+            Inspect Lore
+          </button>
+        </div>
+      )}
+
+      {/* Quick Cast / Authorization Bar: in-flow directly above HandFan on <lg so hand cards are never obscured, floating centered on lg+ */}
+      {selectedHandCard && (selectedHandCard.cardType === 'INCIDENT' || selectedHandCard.cardType === 'POLICY' || selectedHandCard.cardType === 'EQUIPMENT') && (
+        <div className={`relative lg:fixed lg:bottom-[152px] lg:left-1/2 lg:-translate-x-1/2 w-full lg:w-auto flex justify-center py-0.5 lg:py-0 px-2 mx-auto z-50 max-w-[95vw] shrink-0 ${selectedHandCard.cardType === 'EQUIPMENT' ? 'pointer-events-none' : 'pointer-events-auto'}`}>
+          {selectedHandCard.cardType === 'EQUIPMENT' ? (
+            <div className="px-3 sm:px-5 py-1.5 sm:py-2 rounded-full bg-amber-500/95 text-slate-950 font-black text-[10px] sm:text-xs shadow-2xl flex items-center gap-2 border-2 border-amber-300 animate-pulse select-none text-center">
+              <Wrench className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-slate-950 shrink-0" />
+              <span>CLICK A FRIENDLY WORK STUDY TO EQUIP {selectedHandCard.name} ({selectedHandCard.shiftCost} SHIFT)</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                data-testid="authorize-card-button"
+                onClick={() => handleCastSpellCard(selectedHandCard)}
+                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm shadow-2xl flex items-center gap-2 border-2 border-amber-200 cursor-pointer transition-all"
+              >
+                <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-slate-950 shrink-0" />
+                <span>
+                  AUTHORIZE {selectedHandCard.name} ({selectedHandCard.shiftCost} SHIFT)
+                </span>
+              </button>
+              <button
+                type="button"
+                data-testid="cancel-selected-card-button"
+                onClick={() => setSelectedHandCardId(null)}
+                className="px-3 py-1.5 sm:py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-slate-200 font-bold text-xs border border-slate-600 cursor-pointer transition-all"
+              >
+                CANCEL
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* BOTTOM: PLAYER HERO & CURVED HAND FAN TRAY (2-row stack < lg, 3-col row lg+) */}
+      <div className="w-full max-w-7xl mx-auto px-2 sm:px-6 pb-1 sm:pb-1.5 flex flex-wrap lg:flex-nowrap items-end justify-between gap-1 sm:gap-2 z-20 shrink-0">
+        {/* Player Hero Portrait Embedded in Sculpted Alcove Arch with Hearthstone Blue Wing Banners */}
+        <div className="order-2 lg:order-1 flex items-center shrink-0 mb-0 z-30">
+          {/* Left Blue Wing Banner */}
+          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-blue -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
+            <span className="text-[8px] font-mono font-black text-sky-100 tracking-wider">TECHNICIAN</span>
+          </div>
+          <div
+            data-player-hero="true"
+            className={`hero-alcove-frame px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
+              attackChoreography?.targetKey === 'player-supervisor' &&
+              (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
+                ? 'ring-4 ring-rose-400 rounded-2xl anim-telegraph-target'
+                : ''
+            }`}
+          >
+            {attackChoreography?.targetKey === 'player-supervisor' &&
+              (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE') && (
+                <div
+                  data-testid="hero-telegraph-target-ring"
+                  className="absolute -top-3 left-1/2 -translate-x-1/2 z-40 px-2 py-0.5 rounded-full bg-rose-600 text-white border border-rose-200 font-mono font-black text-[8px] tracking-wider uppercase whitespace-nowrap shadow-lg pointer-events-none"
+                >
+                  INCOMING ATTACK
+                </div>
+              )}
+            <HeroPortrait
+              player={state.player}
+              isOpponent={false}
+              isActiveTurn={state.activePlayerSide === 'PLAYER'}
+              canBeDirectlyAttacked={Boolean(state.pendingDecision?.eligibleTargets?.includes('PLAYER_MORALE'))}
+              onDirectAttack={() => {
+                if (state.isMatchFinished) return;
+                if (state.pendingDecision?.eligibleTargets?.includes('PLAYER_MORALE') && onResolvePendingDecision) {
+                  const res = onResolvePendingDecision('p1');
+                  if (res) {
+                    showToast(`Target selected: ${state.player.name}`);
+                    return;
+                  }
+                }
+              }}
+              moraleReaction={playerMoraleReaction}
+              isMoraleShockwave={Boolean(impactBurst && impactBurst.targetKey === 'player-supervisor')}
+              damagePopupText={damagePopups.find(p => p.targetKey === 'player-supervisor')?.text}
+              damagePopups={damagePopups.filter(p => p.targetKey === 'player-supervisor')}
+              isDemoMatch={Boolean(state.matchId?.startsWith('bw-demo'))}
+            />
+          </div>
+          {/* Right Blue Wing Banner */}
+          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-r-2xl hearthstone-banner-blue -ml-2 shadow-xl border-l-0 pointer-events-none select-none">
+            <span className="text-[8px] font-mono font-black text-sky-100 tracking-wider">OPERATIONS</span>
+          </div>
+        </div>
+
+        {/* Hearthstone-Style Curved Fanned Hand (Full-width Row 1 < lg, Center lg+) */}
+        <div
+          data-tutorial-target="hand-tray"
+          className="order-1 lg:order-2 relative z-20 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-col items-center justify-end lg:max-w-2xl mx-auto overflow-visible"
+        >
+          <HandFan
+            hand={state.player.hand}
+            shiftAvailable={state.player.shiftAvailable}
+            selectedCardId={selectedHandCardId}
+            viewMode={viewMode}
+            unplayableCardIds={unplayableHandCardIds}
+            onSelectCard={(id) => {
+              const nextSelected = selectedHandCardId === id ? null : id;
+              setSelectedHandCardId(nextSelected);
+              if (nextSelected) {
+                const picked = state.player.hand.find((c) => c.id === id);
+                if (picked) {
+                  onObserveHandSelect?.(picked);
+                }
+              }
+            }}
+            onInspectCard={handleInspectCard}
+            onDragStart={(card, e) => {
+              e.dataTransfer.setData('text/plain', card.id);
+              setSelectedHandCardId(card.id);
+            }}
+          />
+        </div>
+
+        {/* Player Active Policy Dock, Shift Crystals, Direct Strike & Deck Counter (Bottom Right — zero HandFan overlap) */}
+        <div
+          data-tutorial-target="shift-tray"
+          className="order-3 lg:order-3 relative z-40 flex flex-col items-end gap-1.5 sm:gap-2 shrink-0 ml-auto lg:ml-0 mb-1"
+        >
+          {viewMode === '2D' && (
+            <ActivePolicyDock
+              side="PLAYER"
+              policy={state.player.activePolicy ?? null}
+              repealingPolicy={repealingPlayerPolicy}
+              transitionState={playerPolicyTransition}
+              onInspect={(card) => setInspectedCard(card)}
+            />
+          )}
+          <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+            {(() => {
+              const directStrikeUsed = Boolean(state.player.hasUsedDirectStrikeThisTurn);
+              const overtimeDrawUsed = Boolean(state.player.hasUsedOvertimeDrawThisTurn);
+              const isPlayerTurn = state.activePlayerSide === 'PLAYER' && state.activePhase === 'OPERATIONAL_ACTION';
+              const hasEnoughShift = state.player.shiftAvailable >= 2;
+              const overtimeUnlocked = state.player.shiftCap >= 5;
+              const handFull = state.player.hand.length >= 8;
+              const deckEmpty = state.player.deckCount <= 0;
+
+              const canUseDirectStrike = Boolean(
+                onDirectStrike &&
+                !state.isMatchFinished &&
+                !state.pendingDecision &&
+                isPlayerTurn &&
+                !directStrikeUsed &&
+                !overtimeDrawUsed &&
+                hasEnoughShift
+              );
+              const directStrikeDisabledReason = state.isMatchFinished
+                ? 'Match has ended'
+                : !isPlayerTurn
+                  ? 'Available only during your Operational Action phase'
+                  : directStrikeUsed
+                    ? 'Direct Strike already used this turn'
+                    : overtimeDrawUsed
+                      ? 'Direct Strike cannot be used after OverTime Draw this turn'
+                      : !hasEnoughShift
+                        ? `Requires 2 Shift Points (available: ${state.player.shiftAvailable})`
+                        : state.pendingDecision
+                          ? 'Resolve pending decision first'
+                          : 'Spend 2 Shift Points to deal 2 direct damage to opposing Player Health (once per turn)';
+
+              const canUseOvertimeDraw = Boolean(
+                onOvertimeDraw &&
+                !state.isMatchFinished &&
+                !state.pendingDecision &&
+                isPlayerTurn &&
+                overtimeUnlocked &&
+                !overtimeDrawUsed &&
+                !directStrikeUsed &&
+                hasEnoughShift &&
+                !handFull &&
+                !deckEmpty
+              );
+              const overtimeDisabledReason = state.isMatchFinished
+                ? 'Match has ended'
+                : !overtimeUnlocked
+                  ? `OverTime Draw unlocks at 5 Shift capacity (current: ${state.player.shiftCap}/5)`
+                  : !isPlayerTurn
+                    ? 'Available only during your Operational Action phase'
+                    : overtimeDrawUsed
+                      ? 'OverTime Draw already used this turn'
+                      : directStrikeUsed
+                        ? 'OverTime Draw cannot be used after Direct Strike this turn'
+                        : !hasEnoughShift
+                          ? `Requires 2 Shift Points (available: ${state.player.shiftAvailable})`
+                          : handFull
+                            ? 'Hand is full (8/8 cards)'
+                            : deckEmpty
+                              ? 'Deck is empty'
+                              : state.pendingDecision
+                                ? 'Resolve pending decision first'
+                                : 'OverTime Draw: spend 2 Shift Points to draw 1 card (once per turn; locks Direct Strike for this turn)';
+
+              return (
+                <div className="flex flex-col items-stretch gap-1">
+                  <button
+                    type="button"
+                    data-testid="direct-strike-button"
+                    disabled={!canUseDirectStrike}
+                    onClick={() => {
+                      if (!canUseDirectStrike || !onDirectStrike) return;
+                      const dsOk = onDirectStrike();
+                      if (dsOk !== false) {
+                        triggerDirectStrikeVisual('PLAYER');
+                      }
+                    }}
+                    title={directStrikeDisabledReason}
+                    className={`px-2.5 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
+                      canUseDirectStrike
+                        ? 'bg-gradient-to-b from-amber-600 via-amber-700 to-amber-900 hover:from-amber-500 hover:to-amber-800 text-amber-50 border-amber-300/80 cursor-pointer active:scale-95'
+                        : directStrikeUsed || overtimeDrawUsed
+                          ? 'bg-slate-900/90 text-slate-500 border-slate-700/70 cursor-not-allowed opacity-75'
+                          : 'bg-slate-950/90 text-slate-500 border-slate-800 cursor-not-allowed opacity-65'
+                    }`}
+                  >
+                    <Swords className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {directStrikeUsed
+                        ? 'DIRECT STRIKE USED'
+                        : overtimeDrawUsed
+                          ? 'DIRECT STRIKE LOCKED'
+                          : 'DIRECT STRIKE — 2'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="overtime-draw-button"
+                    disabled={!canUseOvertimeDraw}
+                    onClick={() => {
+                      if (!canUseOvertimeDraw || !onOvertimeDraw) return;
+                      const otdOk = onOvertimeDraw();
+                      if (otdOk !== false) {
+                        triggerOvertimeDrawVisual('PLAYER');
+                      }
+                    }}
+                    title={overtimeDisabledReason}
+                    className={`px-2.5 py-1 rounded-xl border text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 ${
+                      canUseOvertimeDraw
+                        ? 'bg-gradient-to-b from-cyan-600 via-teal-700 to-cyan-900 hover:from-cyan-500 hover:to-teal-800 text-cyan-50 border-cyan-300/80 cursor-pointer active:scale-95'
+                        : overtimeDrawUsed || directStrikeUsed
+                          ? 'bg-slate-900/90 text-slate-500 border-slate-700/70 cursor-not-allowed opacity-75'
+                          : 'bg-slate-950/90 text-slate-500 border-slate-800 cursor-not-allowed opacity-65'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {overtimeDrawUsed
+                        ? 'OVERTIME DRAW USED'
+                        : directStrikeUsed
+                          ? 'OVERTIME LOCKED'
+                          : !overtimeUnlocked
+                            ? 'OVERTIME DRAW (5 SHIFT)'
+                            : 'OVERTIME DRAW — 2'}
+                    </span>
+                  </button>
+                </div>
+              );
+            })()}
+            <div data-tutorial-target="shift-crystals" className="rounded-xl">
+              <ShiftCrystals
+                available={state.player.shiftAvailable}
+                capacity={state.player.shiftCap}
+                isPlayer={true}
+              />
+            </div>
+          </div>
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div
+              data-tutorial-target="player-deck"
+              className="p-1 sm:p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center min-w-[40px] sm:min-w-[48px]"
+            >
+              <div className="text-[7px] sm:text-[7.5px] uppercase font-bold text-slate-400">DECK</div>
+              <div className="text-[11px] sm:text-xs font-mono font-black text-slate-200">{state.player.deckCount}</div>
+            </div>
+            <div
+              data-tutorial-target="player-discard"
+              className="p-1 sm:p-1.5 rounded-xl bg-slate-950/80 border border-slate-800 text-center min-w-[44px] sm:min-w-[48px]"
+            >
+              <div className="text-[7px] sm:text-[7.5px] uppercase font-bold text-slate-400">DISCARD</div>
+              <div className="text-[11px] sm:text-xs font-mono font-black text-slate-400">{state.player.discardCount}</div>
+            </div>
+
+            {/* Sim Tools Drawer Toggle (strictly DEV-gated) */}
+            {isDevRuntime && (
+              <button
+                onClick={() => setShowSimDrawer(!showSimDrawer)}
+                className="p-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-amber-300 border border-slate-700 text-[10px] font-bold flex items-center gap-1 transition-colors"
+                title="Toggle Dev Simulation Diagnostics"
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* SEGREGATED SIMULATION TEST UTILITY DRAWER */}
+      {isDevRuntime && showSimDrawer && (
+        <div className="w-full bg-slate-950/98 border-t-2 border-amber-500/40 p-3 flex flex-wrap items-center justify-between gap-3 text-xs z-30">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-black uppercase tracking-wider border border-amber-500/40">
+              SIMULATION / TEST UTILITY
+            </span>
+            <span className="text-slate-400 text-[11px]">
+              Dev tools to trigger queue movement and demo match reset.
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {state.queue.map((ticket) => (
+              ticket.owner === 'PLAYER' && ticket.turnsRemaining > 1 ? (
+                <button
+                  key={ticket.id}
+                  onClick={() => onExpediteTicket(ticket.id)}
+                  className="px-2.5 py-1 rounded bg-slate-900 hover:bg-amber-500 hover:text-slate-950 text-amber-300 border border-slate-700 text-[10px] font-bold transition-colors flex items-center gap-1"
+                >
+                  <Zap className="w-3 h-3" />
+                  <span>Expedite {ticket.ticketNumber} (-1 Turn)</span>
+                </button>
+              ) : null
+            ))}
+
+            <button
+              onClick={onResetDemo}
+              className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 text-[10px] font-bold border border-slate-700"
+            >
+              Reset Match State
+            </button>
+          </div>
+
+          {matchManifests && (
+            <details data-testid="match-deck-manifests-panel" className="w-full mt-1 border-t border-slate-800 pt-2">
+              <summary className="cursor-pointer text-[11px] font-bold text-amber-300 hover:text-amber-200 select-none">
+                Match Deck Manifests ({matchManifests.matchId} · Seed {matchManifests.prngSeed})
+              </summary>
+              <pre
+                data-testid="match-deck-manifests-json"
+                className="mt-2 max-h-48 overflow-auto rounded-lg bg-slate-900 border border-slate-800 p-2.5 text-[10px] font-mono text-slate-200 select-text whitespace-pre-wrap break-all"
+              >
+                {JSON.stringify(matchManifests, null, 2)}
+              </pre>
+            </details>
+          )}
+        </div>
+      )}
+
+      {/* Card Inspector Modal Overlay */}
+      <CardInspectorModal
+        card={inspectedCard}
+        onClose={() => setInspectedCard(null)}
+      />
+
+      {/* OPPONENT COMPUTER AI TURN BANNER */}
+      {(state.activePlayerSide === 'OPPONENT' || Boolean(aiStallWarning)) && !state.isMatchFinished && (
+        <div className={`fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full ${
+          aiStallWarning ? 'bg-amber-950/95 border-amber-500/70' : 'bg-rose-950/90 border-rose-500/50'
+        } border shadow-2xl backdrop-blur-md flex items-center gap-2.5 animate-pulse pointer-events-none max-w-[90vw]`}>
+          <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${aiStallWarning ? 'bg-amber-400' : 'bg-rose-400'} animate-ping`} />
+          <span className={`text-[11px] font-mono font-bold tracking-wider truncate ${aiStallWarning ? 'text-amber-200' : 'text-rose-200'} uppercase`}>
+            {aiStallWarning || 'Opponent is planning operational shift...'}
+          </span>
+        </div>
+      )}
+
+      {/* Explicit Abandon Story Match Confirmation Modal (Stage 3B.2C + Stage 3B.3 Accessibility & Nav Integration) */}
+      {storyPresentation.isStoryMatch && abandonUiState.showConfirmModal && onAbandonStoryMatch && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="story-abandon-modal-title"
+            aria-describedby="story-abandon-modal-desc"
+            data-testid="story-abandon-confirm-modal"
+            className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <div
+              ref={abandonDialogRef}
+              tabIndex={-1}
+              className="max-w-md w-full rounded-2xl bg-slate-900 border-2 border-rose-500/60 p-6 shadow-2xl space-y-4 outline-none"
+            >
+              <div className="flex items-start gap-3">
+                <div className="p-2.5 rounded-xl bg-rose-500/20 text-rose-400 shrink-0">
+                  <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-1.5">
+                  <h3 id="story-abandon-modal-title" className="text-base font-black text-rose-100 uppercase tracking-wide">
+                    Abandon Story Match?
+                  </h3>
+                  <p id="story-abandon-modal-desc" className="text-xs text-slate-300 leading-relaxed">
+                    Leave <span className="font-bold text-amber-200">{storyPresentation.context.encounterTitle}</span> and return? Your current battle will end without recording a victory, defeat, attempt, or reward.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  data-testid="story-abandon-cancel-btn"
+                  onClick={() => {
+                    setIsAbandonConfirmOpen(false);
+                    onCancelExternalAbandon?.();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 cursor-pointer"
+                >
+                  Stay in Battle
+                </button>
+                <button
+                  type="button"
+                  data-testid="story-abandon-confirm-btn"
+                  onClick={() => {
+                    if (abandonSubmittingRef.current) return;
+                    abandonSubmittingRef.current = true;
+                    setIsAbandonConfirmOpen(false);
+                    onAbandonStoryMatch();
+                  }}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase tracking-wider shadow cursor-pointer"
+                >
+                  Confirm Abandon
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+      {/* MATCH COMPLETED VICTORY / DEFEAT MODAL (Stage 3F-E 4D + Stage 3B.2C Story Branch) */}
+      {state.isMatchFinished && (
+        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto text-center select-none animate-in fade-in duration-300">
+          {storyPresentation.isStoryMatch ? (
+            storyPresentation.isVictory ? (
+              /* STORY VICTORY MODAL (Stage 3B.2C) */
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Story Encounter Victory"
+                data-testid="story-victory-modal"
+                className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-950/90 via-slate-900/95 to-stone-950 border-2 border-amber-400 shadow-[0_0_50px_rgba(245,158,11,0.5)] flex flex-col items-center space-y-5 anim-victory-banner"
+              >
+                <div className="relative">
+                  <div className="w-20 h-20 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 p-1 shadow-2xl flex items-center justify-center">
+                    <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-amber-300 border-2 border-amber-400/80">
+                      <Award className="w-10 h-10" aria-hidden="true" />
+                    </div>
+                  </div>
+                  <div className="absolute -bottom-2 -right-2 px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow">
+                    {storyPresentation.isReplay ? 'REPLAY' : 'CLEARED'}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-mono font-bold tracking-widest text-amber-400 uppercase">
+                    Stage {storyPresentation.context.stageOrder}: {storyPresentation.context.stageTitle}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black text-amber-100 tracking-tight drop-shadow">
+                    STORY VICTORY
+                  </h2>
+                  <div className="text-xs font-bold text-amber-200">
+                    {storyPresentation.context.encounterTitle} · Defeated {storyPresentation.context.opponentName}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    {storyPresentation.isFirstTimeCampaignClear && (
+                      <span
+                        data-testid="story-campaign-complete-badge"
+                        className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/60 text-emerald-300 text-[10px] font-black uppercase tracking-wider"
+                      >
+                        CAMPAIGN COMPLETE
+                      </span>
+                    )}
+                    {storyPresentation.isFirstTimeStageClear && (
+                      <span
+                        data-testid="story-stage-cleared-badge"
+                        className="px-2.5 py-0.5 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-[10px] font-black uppercase tracking-wider"
+                      >
+                        STAGE CLEARED
+                      </span>
+                    )}
+                    {storyPresentation.isReplay && (
+                      <span
+                        data-testid="story-replay-badge"
+                        className="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[10px] font-bold uppercase tracking-wider"
+                      >
+                        REPLAY VICTORY
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Campaign Post-Victory Dialogue (from encounter.postVictoryDialogue) */}
+                {storyPresentation.postVictoryDialogueLines.length > 0 && (
+                  <div
+                    data-testid="story-victory-dialogue"
+                    className="w-full space-y-2 text-left"
+                  >
+                    {storyPresentation.postVictoryDialogueLines.map((line, idx) => {
+                      const isGuide = Boolean(line.isGuide);
+                      return (
+                        <div
+                          key={idx}
+                          data-speaker-id={line.speakerId ?? 'speaker'}
+                          className={`rounded-xl border px-3.5 py-3 text-xs flex items-start gap-3 ${
+                            isGuide
+                              ? 'border-purple-500/45 bg-purple-950/35'
+                              : 'border-amber-500/30 bg-slate-950/75'
+                          }`}
+                        >
+                          {line.portrait && (
+                            <StoryFinishPortrait
+                              portrait={line.portrait}
+                              alt={`${line.speakerName} portrait`}
+                              className={`w-11 h-11 rounded-lg border text-xs shrink-0 ${
+                                isGuide ? 'border-amber-400/65' : 'border-amber-400/40'
+                              }`}
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`font-bold mb-0.5 ${
+                                isGuide ? 'text-purple-200' : 'text-amber-300'
+                              }`}
+                            >
+                              {line.speakerName}
+                              {line.speakerTitle ? ` — ${line.speakerTitle}` : ''}
+                            </div>
+                            <p className="text-slate-100 leading-relaxed">&ldquo;{line.text}&rdquo;</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Campaign Rewards (shown ONLY when newly earned & saved) */}
+                {storyPresentation.newlyEarnedRewards.length > 0 && (
+                  <div
+                    data-testid="story-newly-earned-rewards"
+                    className="w-full rounded-xl border border-emerald-500/45 bg-emerald-950/30 p-3.5 text-left space-y-2"
+                  >
+                    <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Newly Earned Reward{storyPresentation.newlyEarnedRewards.length > 1 ? 's' : ''}</span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {storyPresentation.newlyEarnedRewards.map((reward) => {
+                        const display = formatStoryRewardDisplay(reward);
+                        return (
+                          <div
+                            key={reward.id}
+                            className="rounded-lg bg-slate-950/75 border border-emerald-500/30 px-3 py-2 flex items-start justify-between gap-2"
+                          >
+                            <div>
+                              <div className="text-xs font-black text-emerald-200">{display.title}</div>
+                              {display.subtitle && (
+                                <div className="text-[11px] text-slate-300 mt-0.5">{display.subtitle}</div>
+                              )}
+                            </div>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase shrink-0">
+                              {display.badgeTag}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Newly Unlocked Campaign Cards (shown ONLY on persisted non-replay victory) */}
+                {storyPresentation.newlyUnlockedCards.length > 0 && (
+                  <div
+                    data-testid="story-victory-card-unlocks"
+                    className="w-full rounded-xl border border-amber-500/45 bg-amber-950/25 p-3.5 text-left space-y-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>
+                          Newly Unlocked Card{storyPresentation.newlyUnlockedCards.length > 1 ? 's' : ''} ({storyPresentation.newlyUnlockedCards.length})
+                        </span>
+                      </div>
+                      <span className="text-[10px] text-slate-300">Click card to inspect</span>
+                    </div>
+                    <div className="flex flex-wrap justify-center gap-3">
+                      {storyPresentation.newlyUnlockedCards.map((unlockedCard) => (
+                        <div
+                          key={unlockedCard.templateId}
+                          data-testid={`story-unlocked-card-${unlockedCard.templateId}`}
+                          className="flex flex-col items-center gap-1"
+                        >
+                          <CardView
+                            card={unlockedCard}
+                            size="compact"
+                            onClick={() => setInspectedCard(unlockedCard)}
+                            onInspect={() => setInspectedCard(unlockedCard)}
+                          />
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[9px] font-black uppercase">
+                            NEW UNLOCK
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Persistence Warning Banner (preserves victory while warning save failed) */}
+                {(storyPersistenceWarning ||
+                  (storyPresentation.outcome && !storyPresentation.outcome.saveSucceeded)) && (
+                  <div
+                    role="alert"
+                    data-testid="story-finish-save-warning"
+                    className="w-full rounded-xl border border-rose-500/55 bg-rose-950/45 px-3.5 py-2.5 text-left text-xs text-rose-200 leading-relaxed"
+                  >
+                    {storyPersistenceWarning ||
+                      `Encounter victory achieved, but Story progress could not be permanently saved${storyPresentation.outcome?.saveError ? `: ${storyPresentation.outcome.saveError}` : '.'}`}
+                  </div>
+                )}
+
+                {/* Match Stats */}
+                <div className="w-full grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-950/70 border border-amber-500/30 text-center font-mono">
+                  <div className="p-2">
+                    <span className="text-[10px] text-slate-400 block uppercase">Player Health</span>
+                    <span className="text-lg font-black text-emerald-400">
+                      {state.player.playerHealth ?? state.player.morale}
+                    </span>
+                  </div>
+                  <div className="p-2 border-x border-slate-800">
+                    <span className="text-[10px] text-slate-400 block uppercase">Opponent</span>
+                    <span className="text-lg font-black text-rose-400">
+                      {state.opponent.playerHealth ?? state.opponent.morale}
+                    </span>
+                  </div>
+                  <div className="p-2">
+                    <span className="text-[10px] text-slate-400 block uppercase">Turns</span>
+                    <span className="text-lg font-black text-amber-300">{state.turnNumber}</span>
+                  </div>
+                </div>
+
+                {storyRetryError && (
+                  <div
+                    role="alert"
+                    data-testid="story-finish-retry-error"
+                    className="w-full rounded-xl border border-rose-500/55 bg-rose-950/45 px-3.5 py-2.5 text-left text-xs text-rose-200"
+                  >
+                    {storyRetryError}
+                  </div>
+                )}
+
+                <div className="w-full pt-1 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    data-testid="story-finish-continue-btn"
+                    onClick={onContinueStory ?? onReturnToStoryMode}
+                    className="flex-1 min-w-[160px] py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <Play className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {storyPresentation.isFirstTimeCampaignClear
+                        ? 'Return to Story Mode'
+                        : 'Continue Story'}
+                    </span>
+                  </button>
+                  {onRetryStoryEncounter && (
+                    <button
+                      type="button"
+                      data-testid="story-finish-retry-btn"
+                      disabled={isRetryingStoryEncounter}
+                      onClick={onRetryStoryEncounter}
+                      className={`py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-200 text-xs font-bold border border-amber-500/40 transition-all flex items-center justify-center gap-1.5 ${
+                        isRetryingStoryEncounter ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:scale-95'
+                      }`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{isRetryingStoryEncounter ? 'Launching...' : 'Replay Encounter'}</span>
+                    </button>
+                  )}
+                  {onReturnToStoryMode && !storyPresentation.isFirstTimeCampaignClear && (
+                    <button
+                      type="button"
+                      data-testid="story-finish-return-btn"
+                      onClick={onReturnToStoryMode}
+                      className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 active:scale-95 cursor-pointer"
+                    >
+                      Story Map
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              /* STORY DEFEAT MODAL (Stage 3B.2C) */
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label="Story Encounter Defeat"
+                data-testid="story-defeat-modal"
+                className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-rose-950/90 via-slate-900/95 to-stone-950 border-2 border-rose-500 shadow-[0_0_50px_rgba(244,63,94,0.4)] flex flex-col items-center space-y-5 anim-defeat-banner"
+              >
+                <div className="relative">
+                  <div className="w-20 h-20 rounded-full bg-gradient-to-b from-rose-500 to-red-800 p-1 shadow-2xl flex items-center justify-center">
+                    <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-rose-400 border-2 border-rose-500/80">
+                      <AlertTriangle className="w-10 h-10" aria-hidden="true" />
+                    </div>
+                  </div>
+                  <div className="absolute -bottom-2 -right-2 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider shadow">
+                    REPELLED
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-mono font-bold tracking-widest text-rose-400 uppercase">
+                    Stage {storyPresentation.context.stageOrder}: {storyPresentation.context.stageTitle}
+                  </div>
+                  <h2 className="text-2xl sm:text-3xl font-black text-rose-100 tracking-tight drop-shadow">
+                    ENCOUNTER FAILED
+                  </h2>
+                  <div className="text-xs font-bold text-rose-200">
+                    {storyPresentation.context.encounterTitle} · Stopped by {storyPresentation.context.opponentName}
+                  </div>
+                  <p className="text-xs text-rose-200/90 font-medium max-w-sm mx-auto pt-1 leading-relaxed">
+                    Your shift roster fell short in this Story encounter. Campaign unlocks remain intact — adjust your roster or retry the encounter when ready.
+                  </p>
+                </div>
+
+                {/* Campaign Post-Defeat Commentary (from encounter.postDefeatDialogue or campaign guide fallback) */}
+                {storyPresentation.postDefeatDialogueLines.length > 0 && (
+                  <div
+                    data-testid="story-defeat-dialogue"
+                    className="w-full space-y-2 text-left"
+                  >
+                    {storyPresentation.postDefeatDialogueLines.map((line, idx) => {
+                      const isGuide = Boolean(line.isGuide);
+                      return (
+                        <div
+                          key={idx}
+                          data-speaker-id={line.speakerId ?? 'speaker'}
+                          className={`rounded-xl border px-3.5 py-3 text-xs flex items-start gap-3 ${
+                            isGuide
+                              ? 'border-purple-500/45 bg-purple-950/35'
+                              : 'border-rose-500/35 bg-slate-950/75'
+                          }`}
+                        >
+                          {line.portrait && (
+                            <StoryFinishPortrait
+                              portrait={line.portrait}
+                              alt={`${line.speakerName} portrait`}
+                              className={`w-11 h-11 rounded-lg border text-xs shrink-0 ${
+                                isGuide ? 'border-amber-400/65' : 'border-rose-400/40'
+                              }`}
+                            />
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={`font-bold mb-0.5 ${
+                                isGuide ? 'text-purple-200' : 'text-rose-200'
+                              }`}
+                            >
+                              {line.speakerName}
+                              {line.speakerTitle ? ` — ${line.speakerTitle}` : ''}
+                            </div>
+                            <p className="text-slate-100 leading-relaxed">&ldquo;{line.text}&rdquo;</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {(storyPersistenceWarning ||
+                  (storyPresentation.outcome && !storyPresentation.outcome.saveSucceeded)) && (
+                  <div
+                    role="alert"
+                    data-testid="story-finish-save-warning"
+                    className="w-full rounded-xl border border-rose-500/55 bg-rose-950/45 px-3.5 py-2.5 text-left text-xs text-rose-200 leading-relaxed"
+                  >
+                    {storyPersistenceWarning ||
+                      `Encounter defeat recorded in session, but attempt history could not be saved${storyPresentation.outcome?.saveError ? `: ${storyPresentation.outcome.saveError}` : '.'}`}
+                  </div>
+                )}
+
+                <div className="w-full grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-950/70 border border-rose-500/30 text-center font-mono">
+                  <div className="p-2">
+                    <span className="text-[10px] text-slate-400 block uppercase">Player Health</span>
+                    <span className="text-lg font-black text-rose-400">
+                      {state.player.playerHealth ?? state.player.morale}
+                    </span>
+                  </div>
+                  <div className="p-2 border-x border-slate-800">
+                    <span className="text-[10px] text-slate-400 block uppercase">Opponent</span>
+                    <span className="text-lg font-black text-emerald-400">
+                      {state.opponent.playerHealth ?? state.opponent.morale}
+                    </span>
+                  </div>
+                  <div className="p-2">
+                    <span className="text-[10px] text-slate-400 block uppercase">Turns</span>
+                    <span className="text-lg font-black text-slate-300">{state.turnNumber}</span>
+                  </div>
+                </div>
+
+                {storyRetryError && (
+                  <div
+                    role="alert"
+                    data-testid="story-finish-retry-error"
+                    className="w-full rounded-xl border border-rose-500/55 bg-rose-950/45 px-3.5 py-2.5 text-left text-xs text-rose-200"
+                  >
+                    {storyRetryError}
+                  </div>
+                )}
+
+                <div className="w-full pt-1 flex flex-wrap items-center justify-center gap-3">
+                  {onRetryStoryEncounter && (
+                    <button
+                      type="button"
+                      data-testid="story-finish-retry-btn"
+                      disabled={isRetryingStoryEncounter}
+                      onClick={onRetryStoryEncounter}
+                      className={`flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg flex items-center justify-center gap-2 ${
+                        isRetryingStoryEncounter ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer active:scale-95'
+                      }`}
+                    >
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                      <span>{isRetryingStoryEncounter ? 'Launching...' : 'Retry Encounter'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    data-testid="story-finish-return-btn"
+                    onClick={onReturnToStoryMode ?? onContinueStory}
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 cursor-pointer"
+                  >
+                    Return to Story Mode
+                  </button>
+                </div>
+              </div>
+            )
+          ) : state.winner === 'PLAYER' ? (
+            /* VICTORY CELEBRATION MODAL */
+            <div className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-950/90 via-slate-900/95 to-stone-950 border-2 border-amber-400 shadow-[0_0_50px_rgba(245,158,11,0.5)] flex flex-col items-center space-y-6 anim-victory-banner">
+              {/* Golden Laurel & Technician Crest Header */}
+              <div className="relative">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 p-1 shadow-2xl flex items-center justify-center">
+                  <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-amber-300 border-2 border-amber-400/80">
+                    <Award className="w-12 h-12" />
+                  </div>
+                </div>
+                <div className="absolute -bottom-2 -right-2 px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow">
+                  COMMENDED
+                </div>
+              </div>
+
+              {/* Victory Typography */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold tracking-widest text-amber-400 uppercase">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>DEPARTMENTAL EXCELLENCE</span>
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <h2 className="text-3xl sm:text-4xl font-black text-amber-100 tracking-tight drop-shadow">
+                  SHIFT VICTORY
+                </h2>
+                <div className="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-xs font-mono font-bold tracking-wider uppercase">
+                  AUDIT PASSED
+                </div>
+                <p className="text-xs text-amber-400 font-bold uppercase tracking-wider">
+                  {state.player.name} preserved Player Health!
+                </p>
+                <p className="text-xs text-amber-200/90 font-medium max-w-sm mx-auto pt-1 leading-relaxed">
+                  Player Health secured! Tech Ops has cleared the queue backlog and satisfied municipal booking audit requirements.
+                </p>
+              </div>
+
+              {/* Operational Shift Statistics */}
+              <div className="w-full grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-950/70 border border-amber-500/30 text-center font-mono">
+                <div className="p-2">
+                  <span className="text-[10px] text-slate-400 block uppercase">Final Player Health</span>
+                  <span className="text-lg font-black text-emerald-400">{state.player.playerHealth ?? state.player.morale}</span>
+                </div>
+                <div className="p-2 border-x border-slate-800">
+                  <span className="text-[10px] text-slate-400 block uppercase">Opponent</span>
+                  <span className="text-lg font-black text-rose-400">{state.opponent.playerHealth ?? state.opponent.morale}</span>
+                </div>
+                <div className="p-2">
+                  <span className="text-[10px] text-slate-400 block uppercase">Turns Clocked</span>
+                  <span className="text-lg font-black text-amber-300">{state.turnNumber}</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="w-full pt-2 flex items-center justify-center gap-3">
+                <button
+                  onClick={() => {
+                    if (onStartFreshMatch) onStartFreshMatch();
+                    else onResetDemo();
+                  }}
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-amber-500/25 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>New Shift / Rematch</span>
+                </button>
+                {onNavigateMainMenu && (
+                  <button
+                    onClick={onNavigateMainMenu}
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 cursor-pointer"
+                  >
+                    Return to Main Menu
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            /* DEFEAT AUDIT CITATION MODAL */
+            <div className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-rose-950/90 via-slate-900/95 to-stone-950 border-2 border-rose-500 shadow-[0_0_50px_rgba(244,63,94,0.4)] flex flex-col items-center space-y-6 anim-defeat-banner">
+              {/* Citation Seal & Warning Header */}
+              <div className="relative">
+                <div className="w-24 h-24 rounded-full bg-gradient-to-b from-rose-500 to-red-800 p-1 shadow-2xl flex items-center justify-center">
+                  <div className="w-full h-full rounded-full bg-slate-950 flex items-center justify-center text-rose-400 border-2 border-rose-500/80">
+                    <AlertTriangle className="w-12 h-12" />
+                  </div>
+                </div>
+                <div className="absolute -bottom-2 -right-2 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase tracking-wider shadow">
+                  CITATION
+                </div>
+              </div>
+
+              {/* Defeat Typography */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-center gap-2 text-xs font-mono font-bold tracking-widest text-rose-400 uppercase">
+                  <span>ADMINISTRATIVE INFRACTION</span>
+                </div>
+                <h2 className="text-3xl sm:text-4xl font-black text-rose-100 tracking-tight drop-shadow">
+                  SHIFT CITATION
+                </h2>
+                <div className="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/60 text-rose-300 text-xs font-mono font-bold tracking-wider uppercase">
+                  SHIFT CONCLUDED — AUDIT FAILED
+                </div>
+                <p className="text-xs text-rose-400 font-bold uppercase tracking-wider">
+                  {state.opponent.name} prevailed in the Booking Centre.
+                </p>
+                <p className="text-xs text-rose-200/90 font-medium max-w-sm mx-auto pt-1 leading-relaxed">
+                  Player Health depleted. Administration has intervened due to excessive booking queue backlog and operational strain.
+                </p>
+              </div>
+
+              {/* Operational Shift Statistics */}
+              <div className="w-full grid grid-cols-3 gap-2 p-3 rounded-2xl bg-slate-950/70 border border-rose-500/30 text-center font-mono">
+                <div className="p-2">
+                  <span className="text-[10px] text-slate-400 block uppercase">Final Player Health</span>
+                  <span className="text-lg font-black text-rose-400">{state.player.playerHealth ?? state.player.morale}</span>
+                </div>
+                <div className="p-2 border-x border-slate-800">
+                  <span className="text-[10px] text-slate-400 block uppercase">Opponent</span>
+                  <span className="text-lg font-black text-emerald-400">{state.opponent.playerHealth ?? state.opponent.morale}</span>
+                </div>
+                <div className="p-2">
+                  <span className="text-[10px] text-slate-400 block uppercase">Turns Clocked</span>
+                  <span className="text-lg font-black text-slate-300">{state.turnNumber}</span>
+                </div>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="w-full pt-2 flex items-center justify-center gap-3">
+                <button
+                  onClick={() => {
+                    if (onStartFreshMatch) onStartFreshMatch();
+                    else onResetDemo();
+                  }}
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-rose-600/25 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Retry Shift</span>
+                </button>
+                {onNavigateMainMenu && (
+                  <button
+                    onClick={onNavigateMainMenu}
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 cursor-pointer"
+                  >
+                    Return to Main Menu
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

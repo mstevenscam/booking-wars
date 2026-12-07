@@ -1,0 +1,2865 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    background-color: #07090e;
+    color: #e2e8f0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    overflow-x: hidden;
+  }
+}
+
+/* Custom scrollbars for CCG binders and logs */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(245, 158, 11, 0.6);
+}
+
+/* Card Holographic / Tactile Foil Accents */
+.card-foil-border {
+  position: relative;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.08) 100%);
+}
+
+.card-tactile-depth {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 8px 10px -6px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.card-glow-amber {
+  box-shadow: 0 0 22px 2px rgba(245, 158, 11, 0.6), inset 0 0 12px 0 rgba(245, 158, 11, 0.25);
+}
+
+.card-glow-cyan {
+  box-shadow: 0 0 22px 2px rgba(6, 182, 212, 0.6), inset 0 0 12px 0 rgba(6, 182, 212, 0.25);
+}
+
+.card-glow-red {
+  box-shadow: 0 0 22px 2px rgba(239, 68, 68, 0.6), inset 0 0 12px 0 rgba(239, 68, 68, 0.25);
+}
+
+/* Hearthstone-Style Playable Card Green Glow */
+.card-playable-glow {
+  box-shadow: 0 0 16px 2px rgba(34, 197, 94, 0.65), 0 0 5px rgba(34, 197, 94, 0.9);
+}
+
+/* Minion Ready to Attack Halo */
+@keyframes minionReadyPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px 1px rgba(34, 197, 94, 0.55), inset 0 0 8px rgba(34, 197, 94, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 20px 4px rgba(34, 197, 94, 0.85), inset 0 0 12px rgba(34, 197, 94, 0.5);
+  }
+}
+
+.minion-ready-glow {
+  animation: minionReadyPulse 2s infinite ease-in-out;
+}
+
+/* Conveyor belt animated strip */
+@keyframes conveyorMove {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 32px 0;
+  }
+}
+
+.conveyor-belt-strip {
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(255, 255, 255, 0.04),
+    rgba(255, 255, 255, 0.04) 10px,
+    transparent 10px,
+    transparent 20px
+  );
+  animation: conveyorMove 12s linear infinite;
+}
+
+/* ============================================================================
+   HEARTHSTONE-BENCHMARK IMMERSIVE BATTLEGROUND STYLES & DIORAMAS
+   ============================================================================ */
+
+/* Top Red & Gold Heraldic Wing Banners (Iconic Hearthstone Board Feature) */
+.hearthstone-banner-red {
+  background: linear-gradient(180deg, #991b1b 0%, #dc2626 40%, #7f1d1d 100%);
+  border: 2.5px solid #d4af37;
+  box-shadow: 
+    inset 0 2px 4px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.7),
+    0 4px 12px rgba(0, 0, 0, 0.6);
+  position: relative;
+}
+
+/* Bottom Blue & Gold Heraldic Wing Banners (Iconic Hearthstone Board Feature) */
+.hearthstone-banner-blue {
+  background: linear-gradient(180deg, #1e3a8a 0%, #2563eb 40%, #172554 100%);
+  border: 2.5px solid #d4af37;
+  box-shadow: 
+    inset 0 2px 4px rgba(255, 255, 255, 0.4),
+    inset 0 -4px 8px rgba(0, 0, 0, 0.7),
+    0 4px 12px rgba(0, 0, 0, 0.6);
+  position: relative;
+}
+
+/* Corner Blue Gem Inset Capsules */
+.corner-gem-capsule {
+  width: 26px;
+  height: 11px;
+  background: radial-gradient(ellipse at 50% 30%, #93c5fd 0%, #2563eb 50%, #1e3a8a 100%);
+  border: 1.5px solid #d4af37;
+  border-radius: 9999px;
+  box-shadow: 
+    0 0 10px rgba(59, 130, 246, 0.9),
+    inset 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+/* Right-Edge Vertical Channel with Stone Recess */
+.right-rim-channel {
+  background: linear-gradient(180deg, #241c15 0%, #14100c 100%);
+  border: 1.5px solid #5a4b3d;
+  border-radius: 9999px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Atmospheric Operational Room & Rich Wooden Tavern Table Background */
+.booking-centre-room,
+.hearthstone-wood-table {
+  background-color: #241409;
+  background-image: 
+    /* Soft ambient vignette from edges */
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.05) 0%, rgba(0, 0, 0, 0.5) 70%, rgba(0, 0, 0, 0.95) 100%),
+    /* Horizontal wood plank seams */
+    repeating-linear-gradient(
+      0deg,
+      #130a04 0px,
+      #130a04 3px,
+      transparent 3px,
+      transparent 110px
+    ),
+    /* Deep rich wood grain planks */
+    repeating-linear-gradient(
+      0deg,
+      #2c190d 0px,
+      #201208 8px,
+      #382112 24px,
+      #1b0e06 44px,
+      #331d0f 68px,
+      #26150b 92px
+    );
+  background-size: 100% 100%, 100% 110px, 100% 100%;
+  position: relative;
+}
+
+/* Royal Blue Tablecloth Runner (Iconic Hearthstone Table Accent) */
+.table-blue-runner {
+  background: linear-gradient(
+    90deg,
+    rgba(10, 20, 45, 0.95) 0%,
+    #1d3557 15%,
+    #1e40af 50%,
+    #1d3557 85%,
+    rgba(10, 20, 45, 0.95) 100%
+  );
+  border-left: 3.5px solid #d4af37;
+  border-right: 3.5px solid #d4af37;
+  box-shadow: 
+    0 15px 40px rgba(0, 0, 0, 0.9),
+    inset 0 0 30px rgba(0, 0, 0, 0.7);
+}
+
+/* Industrial Walnut & Sculpted Board Chassis Surround (Hearthstone Winged Rim) */
+.desk-wood-surround,
+.hearthstone-board-chassis {
+  background: linear-gradient(180deg, #4a3625 0%, #352517 35%, #22160d 75%, #140d06 100%);
+  border: 5.5px solid #7a5638;
+  border-radius: 2.5rem;
+  box-shadow: 
+    0 35px 80px -10px rgba(0, 0, 0, 0.98),
+    0 0 0 2.5px #a67d51,
+    inset 0 3px 6px rgba(255, 255, 255, 0.28),
+    inset 0 -8px 24px rgba(0, 0, 0, 0.9);
+  position: relative;
+}
+
+/* Warm Sandstone & Parchment Central Play Mat (Hearthstone Quality Benchmark) */
+.hearthstone-play-mat {
+  background-color: #d2bc96;
+  background-image: 
+    /* Hearthstone soft ambient depth gradient */
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(160, 125, 82, 0.15) 55%, rgba(85, 58, 28, 0.42) 100%),
+    /* Authentic warm limestone / sandstone grain */
+    radial-gradient(circle at 50% 50%, #e2cb9f 0%, #d0b07e 60%, #b8915b 100%);
+  border: 4px solid #7d5b38;
+  border-radius: 2.2rem;
+  box-shadow: 
+    inset 0 6px 20px rgba(0, 0, 0, 0.55),
+    inset 0 0 50px rgba(95, 65, 32, 0.4),
+    0 4px 8px rgba(0, 0, 0, 0.45);
+  position: relative;
+}
+
+/* Central Board Dividing Seam Groove */
+.mat-centerline-crack {
+  height: 4px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(107, 76, 44, 0.4) 8%,
+    #5c3f21 25%,
+    #3e2813 50%,
+    #5c3f21 75%,
+    rgba(107, 76, 44, 0.4) 92%,
+    transparent 100%
+  );
+  box-shadow: 
+    0 1px 2px rgba(255, 255, 255, 0.3),
+    0 -1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* Hearthstone Hero Sculpted Alcove (Arched Vault) */
+.hero-alcove-frame {
+  background: linear-gradient(180deg, #443020 0%, #291a0f 50%, #1a0f08 100%);
+  border: 4px solid #9c724a;
+  border-radius: 3rem;
+  box-shadow: 
+    0 12px 35px rgba(0, 0, 0, 0.95),
+    inset 0 3px 6px rgba(255, 255, 255, 0.32),
+    inset 0 -6px 14px rgba(0, 0, 0, 0.9);
+}
+
+/* Hearthstone End Turn Button Flank Receptacle */
+.hearthstone-end-turn-socket {
+  background: linear-gradient(180deg, #57412c 0%, #302215 100%);
+  border: 4px solid #a3774e;
+  border-radius: 2rem;
+  box-shadow: 
+    0 12px 30px rgba(0, 0, 0, 0.95),
+    inset 0 2px 4px rgba(255, 255, 255, 0.4),
+    inset 0 -5px 12px rgba(0, 0, 0, 0.85);
+}
+
+/* Booking Centre Corner Diorama Containers */
+.diorama-corner-box {
+  background: linear-gradient(180deg, #332316 0%, #1c120a 100%);
+  border: 2.5px solid #755437;
+  border-radius: 1.4rem;
+  box-shadow: 
+    0 10px 25px rgba(0, 0, 0, 0.9),
+    inset 0 1px 2px rgba(255, 255, 255, 0.25);
+}
+
+/* Opponent Administrative Cutting Mat (Warm Sandstone Transparent Overlay) */
+.counter-mat-opponent {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* Player Technician Workbench Mat (Warm Sandstone Transparent Overlay) */
+.counter-mat-player {
+  background-color: transparent;
+  background-image: none;
+}
+
+/* Heavy Brushed Brass & Steel Centre Divider Rail */
+.divider-brass-rail {
+  background: linear-gradient(
+    180deg,
+    #3d2e1e 0%,
+    #695133 20%,
+    #9c7c4c 45%,
+    #bfa068 50%,
+    #8f6e3c 60%,
+    #423220 85%,
+    #1f170e 100%
+  );
+  box-shadow: 
+    0 4px 10px rgba(0, 0, 0, 0.8),
+    0 -2px 6px rgba(0, 0, 0, 0.6),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
+
+/* Recessed Tactical Equipment Intake Bay (Slot - Hearthstone Sandstone Style) */
+.tactical-bay-slot,
+.hearthstone-minion-bay {
+  background: radial-gradient(ellipse at 50% 50%, rgba(175, 140, 95, 0.22) 0%, rgba(110, 80, 45, 0.35) 100%);
+  border: 2px dashed rgba(125, 90, 52, 0.65);
+  border-radius: 1.8rem;
+  box-shadow: 
+    inset 0 2px 8px rgba(0, 0, 0, 0.22),
+    0 1px 1px rgba(255, 255, 255, 0.2);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tactical-bay-slot:hover,
+.hearthstone-minion-bay:hover {
+  border-color: rgba(245, 158, 11, 0.9);
+  background: radial-gradient(ellipse at 50% 50%, rgba(245, 158, 11, 0.25) 0%, rgba(140, 95, 40, 0.42) 100%);
+  box-shadow: 
+    inset 0 2px 8px rgba(0, 0, 0, 0.25),
+    0 0 18px rgba(245, 158, 11, 0.45);
+}
+
+/* Coffee Mug Ring Stain On Wooden Desk */
+.coffee-ring-stain {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 3.5px solid rgba(84, 51, 30, 0.28);
+  box-shadow: 
+    inset 0 0 6px rgba(84, 51, 30, 0.2),
+    0 0 3px rgba(84, 51, 30, 0.15);
+  pointer-events: none;
+  filter: blur(0.3px);
+  transform: rotate(-12deg);
+}
+
+/* Booking Centre Yellow Sticky Note */
+.sticky-note-yellow {
+  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+  color: #713f12;
+  box-shadow: 
+    2px 4px 10px rgba(0, 0, 0, 0.5),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  transform: rotate(-2.5deg);
+  transition: transform 0.2s ease;
+}
+.sticky-note-yellow:hover {
+  transform: rotate(0deg) scale(1.05);
+  z-index: 30;
+}
+
+/* Booking Centre Pink Audit Sticky Note */
+.sticky-note-pink {
+  background: linear-gradient(135deg, #fbcfe8 0%, #f472b6 100%);
+  color: #831843;
+  box-shadow: 
+    2px 4px 10px rgba(0, 0, 0, 0.5),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  transform: rotate(3deg);
+  transition: transform 0.2s ease;
+}
+.sticky-note-pink:hover {
+  transform: rotate(0deg) scale(1.05);
+  z-index: 30;
+}
+
+/* Equipment Calibration Tag */
+.calibration-tag {
+  background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+  border: 1px solid #94a3b8;
+  color: #0f172a;
+  box-shadow: 2px 3px 8px rgba(0, 0, 0, 0.4);
+}
+
+/* Supervisor Executive Nameplate Mount */
+.executive-nameplate {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #b45309;
+  box-shadow: 
+    0 6px 18px rgba(0, 0, 0, 0.8),
+    inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+/* Technician Dispatch Badge Mount */
+.technician-nameplate {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+  border: 2px solid #0284c7;
+  box-shadow: 
+    0 6px 18px rgba(0, 0, 0, 0.8),
+    inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+/* Industrial Corner Rivet / Hex Bolt */
+.hex-bolt {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: radial-gradient(circle at 35% 35%, #94a3b8 0%, #475569 55%, #1e293b 100%);
+  box-shadow: 
+    0 1px 3px rgba(0, 0, 0, 0.8),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
+
+/* Industrial Shift Stamper 3D Button */
+.shift-stamper-btn {
+  background: linear-gradient(180deg, #d97706 0%, #b45309 50%, #78350f 100%);
+  border: 2.5px solid #fde68a;
+  box-shadow: 
+    0 6px 0 #451a03,
+    0 12px 24px rgba(0, 0, 0, 0.8),
+    inset 0 2px 3px rgba(255, 255, 255, 0.4);
+  transition: all 0.12s ease;
+}
+
+.shift-stamper-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 50%, #92400e 100%);
+  transform: translateY(-2px);
+  box-shadow: 
+    0 8px 0 #451a03,
+    0 16px 28px rgba(245, 158, 11, 0.5),
+    inset 0 2px 3px rgba(255, 255, 255, 0.6);
+}
+
+.shift-stamper-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow: 
+    0 2px 0 #451a03,
+    0 4px 10px rgba(0, 0, 0, 0.9),
+    inset 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+/* Hearthstone-Style Board Counter Rim & Depth */
+.board-counter-rim {
+  background: radial-gradient(ellipse at 50% 50%, #171d28 0%, #0c1017 70%, #06090e 100%);
+  box-shadow: 
+    inset 0 0 80px rgba(0, 0, 0, 0.85),
+    0 15px 40px rgba(0, 0, 0, 0.9),
+    0 0 0 2px rgba(245, 158, 11, 0.15);
+}
+
+.board-spotlight {
+  background: radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.07) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+/* Tactical Counter Surface Patterns */
+.counter-wood-grain {
+  background-color: #0b0e14;
+  background-image: 
+    radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.06) 0%, transparent 60%),
+    linear-gradient(180deg, rgba(17, 24, 39, 0.75) 0%, rgba(7, 10, 15, 0.95) 100%);
+}
+
+.counter-grid-texture {
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* 3D Tactile End Turn Button */
+.btn-3d-active {
+  background: linear-gradient(180deg, #f59e0b 0%, #d97706 60%, #b45309 100%);
+  box-shadow: 
+    0 6px 0 #78350f,
+    0 10px 20px rgba(245, 158, 11, 0.4),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4);
+  transition: all 0.1s ease;
+}
+
+.btn-3d-active:hover {
+  background: linear-gradient(180deg, #fbbf24 0%, #f59e0b 60%, #d97706 100%);
+  transform: translateY(-2px);
+  box-shadow: 
+    0 8px 0 #78350f,
+    0 14px 25px rgba(245, 158, 11, 0.6),
+    inset 0 1px 1px rgba(255, 255, 255, 0.6);
+}
+
+.btn-3d-active:active {
+  transform: translateY(4px);
+  box-shadow: 
+    0 2px 0 #78350f,
+    0 4px 10px rgba(245, 158, 11, 0.3),
+    inset 0 2px 4px rgba(0, 0, 0, 0.4);
+}
+
+.btn-3d-inactive {
+  background: linear-gradient(180deg, #334155 0%, #1e293b 70%, #0f172a 100%);
+  box-shadow: 
+    0 4px 0 #090d16,
+    inset 0 1px 1px rgba(255, 255, 255, 0.1);
+}
+
+/* Combat Attack Animations */
+@keyframes attackLungeUp {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-70px) scale(1.15); }
+  60% { transform: translateY(-90px) scale(1.2); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+@keyframes attackLungeDown {
+  0% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(70px) scale(1.15); }
+  60% { transform: translateY(90px) scale(1.2); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+.anim-attack-up {
+  animation: attackLungeUp calc(0.585s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 50 !important;
+}
+
+.anim-attack-down {
+  animation: attackLungeDown calc(0.585s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 50 !important;
+}
+
+/* Floating Damage & Morale Popups */
+@keyframes floatDamage {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.6);
+  }
+  20% {
+    opacity: 1;
+    transform: translateY(-16px) scale(1.3);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-38px) scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-54px) scale(0.85);
+  }
+}
+
+.anim-float-damage {
+  animation: floatDamage calc(1.2s * var(--bw-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Screen / Target Shake */
+@keyframes impactFlash {
+  0% { filter: brightness(1); }
+  25% { filter: brightness(2.2) contrast(1.3); transform: scale(0.96); }
+  100% { filter: brightness(1); transform: scale(1); }
+}
+
+.anim-impact-flash {
+  animation: impactFlash calc(0.35s * var(--bw-anim-scale, 1)) ease-out forwards;
+}
+
+/* ============================================================================
+   STAGE 3F-C: CHARACTER ANIMATIONS & LIVING BATTLEFIELD PRESENCE
+   ============================================================================ */
+
+/* 1. Natural Minion Idle Variations (Staggered breathing & posture drift) */
+@keyframes minionIdleA {
+  0%, 100% {
+    transform: translateY(0px);
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.65));
+  }
+  50% {
+    transform: translateY(-2px);
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.55));
+  }
+}
+
+@keyframes minionIdleB {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.65));
+  }
+  50% {
+    transform: translateY(-2.5px) rotate(0.4deg);
+    filter: drop-shadow(0 11px 22px rgba(0, 0, 0, 0.5));
+  }
+}
+
+@keyframes minionIdleC {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.65));
+  }
+  50% {
+    transform: translateY(-1.5px) rotate(-0.4deg);
+    filter: drop-shadow(0 9px 18px rgba(0, 0, 0, 0.6));
+  }
+}
+
+.minion-idle-0 {
+  animation: minionIdleA 4.6s ease-in-out infinite;
+  animation-delay: 0s;
+}
+.minion-idle-1 {
+  animation: minionIdleB 5.2s ease-in-out infinite;
+  animation-delay: 0.8s;
+}
+.minion-idle-2 {
+  animation: minionIdleC 4.4s ease-in-out infinite;
+  animation-delay: 1.6s;
+}
+.minion-idle-3 {
+  animation: minionIdleA 5.0s ease-in-out infinite;
+  animation-delay: 2.4s;
+}
+.minion-idle-4 {
+  animation: minionIdleB 4.8s ease-in-out infinite;
+  animation-delay: 3.2s;
+}
+
+/* 2. Minion Selection & Target Reactions */
+@keyframes minionSelectedLift {
+  0% {
+    transform: translateY(0) scale(1);
+    box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);
+  }
+  50% {
+    transform: translateY(-6px) scale(1.06);
+    box-shadow: 0 0 25px rgba(245, 158, 11, 0.85);
+  }
+  100% {
+    transform: translateY(-5px) scale(1.05);
+    box-shadow: 0 0 22px rgba(245, 158, 11, 0.75);
+  }
+}
+
+.anim-minion-selected {
+  animation: minionSelectedLift 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 35 !important;
+}
+
+@keyframes targetPulseAlert {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(239, 68, 68, 0.6), inset 0 0 8px rgba(239, 68, 68, 0.3);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(239, 68, 68, 0.95), inset 0 0 14px rgba(239, 68, 68, 0.5);
+    transform: scale(1.03);
+  }
+}
+
+.anim-target-valid {
+  animation: targetPulseAlert 1.4s ease-in-out infinite;
+}
+
+/* 3. Attack Preparation & Anticipation */
+@keyframes attackAnticipatePlayer {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(-6px) scale(1.04) rotate(-1deg);
+    filter: brightness(1.2) drop-shadow(0 0 12px rgba(245, 158, 11, 0.7));
+  }
+  75% {
+    transform: translateY(-8px) scale(1.05) rotate(0.5deg);
+    filter: brightness(1.25) drop-shadow(0 0 16px rgba(245, 158, 11, 0.9));
+  }
+  100% {
+    transform: translateY(-7px) scale(1.04) rotate(0deg);
+    filter: brightness(1.15) drop-shadow(0 0 14px rgba(245, 158, 11, 0.8));
+  }
+}
+
+@keyframes attackAnticipateOpponent {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  40% {
+    transform: translateY(6px) scale(1.04) rotate(1deg);
+    filter: brightness(1.2) drop-shadow(0 0 12px rgba(244, 63, 94, 0.7));
+  }
+  75% {
+    transform: translateY(8px) scale(1.05) rotate(-0.5deg);
+    filter: brightness(1.25) drop-shadow(0 0 16px rgba(244, 63, 94, 0.9));
+  }
+  100% {
+    transform: translateY(7px) scale(1.04) rotate(0deg);
+    filter: brightness(1.15) drop-shadow(0 0 14px rgba(244, 63, 94, 0.8));
+  }
+}
+
+.anim-attack-anticipate-player {
+  animation: attackAnticipatePlayer calc(0.455s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 40 !important;
+}
+
+.anim-attack-anticipate-opp {
+  animation: attackAnticipateOpponent calc(0.455s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  z-index: 40 !important;
+}
+
+/* 4. Damage Reactions (Brief recoil, red/amber flash, return to idle) */
+@keyframes damageRecoil {
+  0% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+  20% {
+    transform: translateY(5px) scale(0.95);
+    filter: brightness(1.6) contrast(1.2) drop-shadow(0 0 14px rgba(239, 68, 68, 0.9));
+  }
+  45% {
+    transform: translateY(-2px) scale(0.98);
+    filter: brightness(1.2) drop-shadow(0 0 8px rgba(239, 68, 68, 0.6));
+  }
+  70% {
+    transform: translateY(1px) scale(1);
+    filter: brightness(1.05);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+.anim-damage-recoil {
+  animation: damageRecoil calc(0.42s * var(--bw-anim-scale, 1)) ease-out forwards;
+}
+
+/* 5. Defeat & Removal Animation (Stagger, sink, controlled fade out) */
+@keyframes defeatExit {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+    filter: grayscale(0) brightness(1);
+  }
+  30% {
+    transform: translateY(4px) scale(0.97) rotate(1.5deg);
+    opacity: 0.85;
+    filter: grayscale(0.4) brightness(0.85);
+  }
+  65% {
+    transform: translateY(12px) scale(0.92) rotate(-1deg);
+    opacity: 0.45;
+    filter: grayscale(0.8) brightness(0.7);
+  }
+  100% {
+    transform: translateY(20px) scale(0.85);
+    opacity: 0;
+    filter: grayscale(1) brightness(0.5);
+  }
+}
+
+.anim-defeat-exit {
+  animation: defeatExit calc(0.38s * var(--bw-anim-scale, 1)) cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  pointer-events: none !important;
+}
+
+/* 6. Hero Idle & Morale Reactions */
+@keyframes heroIdleMaya {
+  0%, 100% {
+    transform: translateY(0px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8);
+  }
+  50% {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.7);
+  }
+}
+
+@keyframes heroIdleDave {
+  0%, 100% {
+    transform: translateY(0px);
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.8);
+  }
+  50% {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.7);
+  }
+}
+
+.anim-hero-idle-maya {
+  animation: heroIdleMaya 5.5s ease-in-out infinite;
+}
+
+.anim-hero-idle-dave {
+  animation: heroIdleDave 5.0s ease-in-out infinite;
+}
+
+@keyframes heroDamageFlash {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  25% {
+    transform: scale(0.96) translateY(3px);
+    filter: brightness(1.7) contrast(1.2) drop-shadow(0 0 20px rgba(239, 68, 68, 0.95));
+  }
+  60% {
+    transform: scale(1.02);
+    filter: brightness(1.15) drop-shadow(0 0 10px rgba(239, 68, 68, 0.5));
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    filter: brightness(1);
+  }
+}
+
+.anim-hero-damage {
+  animation: heroDamageFlash calc(0.45s * var(--bw-anim-scale, 1)) ease-out forwards;
+}
+
+@keyframes heroHealShimmer {
+  0% {
+    filter: brightness(1);
+  }
+  30% {
+    filter: brightness(1.4) drop-shadow(0 0 16px rgba(16, 185, 129, 0.9));
+  }
+  100% {
+    filter: brightness(1);
+  }
+}
+
+.anim-hero-heal {
+  animation: heroHealShimmer calc(0.5s * var(--bw-anim-scale, 1)) ease-out forwards;
+}
+
+/* 7. Accessibility: Reduced-Motion Preference */
+@media (prefers-reduced-motion: reduce) {
+  .minion-idle-0,
+  .minion-idle-1,
+  .minion-idle-2,
+  .minion-idle-3,
+  .minion-idle-4,
+  .anim-hero-idle-maya,
+  .anim-hero-idle-dave {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .anim-minion-selected {
+    animation: none !important;
+    transform: translateY(-3px) scale(1.03) !important;
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.8) !important;
+  }
+
+  .anim-target-valid {
+    animation: none !important;
+    box-shadow: 0 0 20px rgba(239, 68, 68, 0.9) !important;
+  }
+
+  .anim-attack-anticipate-player,
+  .anim-attack-anticipate-opp {
+    animation: none !important;
+    filter: brightness(1.2) !important;
+  }
+
+  .anim-damage-recoil {
+    animation: none !important;
+    filter: brightness(1.3) !important;
+  }
+
+  .anim-defeat-exit {
+    animation: none !important;
+    opacity: 0.3 !important;
+  }
+
+  .anim-hero-damage {
+    animation: none !important;
+    filter: brightness(1.3) !important;
+  }
+
+  .anim-hero-heal {
+    animation: none !important;
+    filter: brightness(1.3) !important;
+  }
+
+  /* Stage 3F-D Reduced Motion Rules */
+  .anim-attack-strike-player,
+  .anim-attack-strike-opp,
+  .anim-board-shudder {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .anim-clash-burst,
+  .anim-buffer-deflect,
+  .anim-morale-shockwave {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .anim-damage-medallion {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: translateY(-20px) !important;
+  }
+
+  .anim-action-authorize {
+    animation: none !important;
+    opacity: 0.9 !important;
+  }
+
+  /* Stage 3F-E & Phase 1 Reduced Motion Rules */
+  .anim-minion-summon-reveal,
+  .anim-summon-impact-ring,
+  .anim-supervisor-presence,
+  .anim-defeat-ember,
+  .anim-victory-banner,
+  .anim-defeat-banner,
+  .anim-direct-strike-bolt-player,
+  .anim-direct-strike-bolt-opp,
+  .anim-direct-strike-flare,
+  .anim-equip-attach-pulse,
+  .anim-ability-trigger-cue,
+  .minion-ready-glow,
+  .conveyor-belt-strip,
+  .guard-shield-glow,
+  .rarity-gem-supervisor,
+  .card-holo-shimmer,
+  .anim-attack-up,
+  .anim-attack-down,
+  .anim-float-damage,
+  .anim-impact-flash,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-ping,
+  .animate-spin {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .anim-telegraph-target {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+
+  .anim-policy-enact,
+  .anim-policy-repeal,
+  .anim-spell-destroy,
+  .anim-spell-damage,
+  .anim-spell-aoe,
+  .anim-spell-buff,
+  .anim-spell-heal,
+  .anim-spell-debuff,
+  .anim-spell-gear,
+  .anim-spell-queue,
+  .anim-spell-shift,
+  .anim-spell-policy,
+  .anim-target-buff,
+  .anim-target-heal,
+  .anim-target-silence,
+  .anim-target-shield,
+  .anim-target-equip-shatter,
+  .anim-equip-callout,
+  .anim-queue-disrupt {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+   WORKSTREAM G: NON-BLOCKING ABILITY-TRIGGER SIGIL CUE
+   ============================================================================ */
+@keyframes abilityTriggerCueRise {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.88);
+  }
+  20% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1.04);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -10px) scale(0.95);
+  }
+}
+
+.anim-ability-trigger-cue {
+  animation: abilityTriggerCueRise calc(1.3s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   WORK PACKAGE E: DIRECT STRIKE & 2D EQUIPMENT ATTACHMENT ANIMATIONS
+   ============================================================================ */
+@keyframes directStrikeBoltPlayer {
+  0% {
+    transform: translateY(80px) scale(0.55);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(15px) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(-95px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-125px) scale(0.75);
+  }
+}
+
+@keyframes directStrikeBoltOpp {
+  0% {
+    transform: translateY(-80px) scale(0.55);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-15px) scale(1.08);
+  }
+  80% {
+    opacity: 1;
+    transform: translateY(95px) scale(1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(125px) scale(0.75);
+  }
+}
+
+@keyframes equipAttachPulse {
+  0% {
+    transform: scale(1.28);
+    opacity: 0;
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.85);
+  }
+  40% {
+    transform: scale(1.02);
+    opacity: 1;
+    box-shadow: 0 0 24px 6px rgba(56, 189, 248, 0.85), inset 0 0 12px rgba(251, 191, 36, 0.65);
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0;
+    box-shadow: 0 0 32px 10px rgba(56, 189, 248, 0);
+  }
+}
+
+.anim-direct-strike-bolt-player {
+  animation: directStrikeBoltPlayer calc(0.48s * var(--bw-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.anim-direct-strike-bolt-opp {
+  animation: directStrikeBoltOpp calc(0.48s * var(--bw-anim-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+
+.anim-equip-attach-pulse {
+  animation: equipAttachPulse calc(0.48s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+/* ============================================================================
+   STAGE 3F-D: COMBAT EFFECTS, IMPACT FEEDBACK & ATTACK SEQUENCES
+   ============================================================================ */
+
+/* 1. Dynamic Attack Strike Trajectories (Lunge towards target, hitstop, snap back) */
+@keyframes attackStrikePlayer {
+  0% {
+    transform: translateY(0) scale(1);
+    z-index: 50;
+  }
+  15% {
+    transform: translateY(6px) scale(0.98);
+    filter: brightness(1.1);
+  }
+  35% {
+    transform: translateY(-110px) scale(1.15) rotate(-2deg);
+    filter: brightness(1.3) drop-shadow(0 15px 25px rgba(245, 158, 11, 0.8));
+  }
+  50% {
+    transform: translateY(-115px) scale(1.18) rotate(1deg);
+    filter: brightness(1.5) drop-shadow(0 18px 30px rgba(239, 68, 68, 0.9));
+  }
+  72% {
+    transform: translateY(-20px) scale(1.04);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+    z-index: 20;
+  }
+}
+
+@keyframes attackStrikeOpponent {
+  0% {
+    transform: translateY(0) scale(1);
+    z-index: 50;
+  }
+  15% {
+    transform: translateY(-6px) scale(0.98);
+    filter: brightness(1.1);
+  }
+  35% {
+    transform: translateY(110px) scale(1.15) rotate(2deg);
+    filter: brightness(1.3) drop-shadow(0 -15px 25px rgba(244, 63, 94, 0.8));
+  }
+  50% {
+    transform: translateY(115px) scale(1.18) rotate(-1deg);
+    filter: brightness(1.5) drop-shadow(0 -18px 30px rgba(239, 68, 68, 0.9));
+  }
+  72% {
+    transform: translateY(20px) scale(1.04);
+    filter: brightness(1.1);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+    z-index: 20;
+  }
+}
+
+.anim-attack-strike-player {
+  animation: attackStrikePlayer var(--attack-strike-duration, 0.52s) cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+  z-index: 50 !important;
+}
+
+.anim-attack-strike-opp {
+  animation: attackStrikeOpponent var(--attack-strike-duration, 0.52s) cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+  z-index: 50 !important;
+}
+
+/* Phase 1: Incoming Attack Telegraph Target Reticle */
+@keyframes attackTelegraphTargetPulse {
+  0% {
+    transform: scale(1.08);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(0.98);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.04);
+    opacity: 0.9;
+  }
+}
+
+.anim-telegraph-target {
+  animation: attackTelegraphTargetPulse 0.36s ease-in-out infinite alternate;
+}
+
+/* Phase 2 (WS-C1): Active Policy Enactment & Repeal Animations */
+@keyframes policyDockEnact {
+  0% {
+    transform: scale(0.92) translateY(4px);
+    opacity: 0.25;
+  }
+  55% {
+    transform: scale(1.04) translateY(-1px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes policyDockRepeal {
+  0% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9) translateY(-6px);
+    opacity: 0;
+  }
+}
+
+.anim-policy-enact {
+  animation: policyDockEnact calc(0.46s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+.anim-policy-repeal {
+  animation: policyDockRepeal calc(0.38s * var(--bw-anim-scale, 1)) ease-in forwards;
+}
+
+/* Phase 3: Distinct Spell-Family Banners, Slot Reactions & Equipment Callouts */
+@keyframes spellDestroySurge {
+  0% { transform: scale(0.75) translateY(-10px); opacity: 0; filter: brightness(1.8); }
+  22% { transform: scale(1.06) translateY(0); opacity: 1; filter: brightness(1.3); }
+  75% { transform: scale(1) translateY(0); opacity: 1; filter: brightness(1); }
+  100% { transform: scale(0.96) translateY(-6px); opacity: 0; }
+}
+
+@keyframes spellBuffRise {
+  0% { transform: scale(0.88) translateY(12px); opacity: 0; }
+  25% { transform: scale(1.04) translateY(-2px); opacity: 1; }
+  80% { transform: scale(1) translateY(0); opacity: 1; }
+  100% { transform: scale(0.98) translateY(-8px); opacity: 0; }
+}
+
+@keyframes spellDebuffGlitch {
+  0% { transform: scale(0.9) translateX(-4px); opacity: 0; }
+  20% { transform: scale(1.03) translateX(3px); opacity: 1; }
+  35% { transform: scale(1) translateX(-2px); opacity: 1; }
+  80% { transform: scale(1) translateX(0); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0; }
+}
+
+@keyframes spellAoeSweep {
+  0% { transform: scaleX(0.7) scaleY(0.92); opacity: 0; }
+  25% { transform: scaleX(1.04) scaleY(1); opacity: 1; }
+  80% { transform: scaleX(1) scaleY(1); opacity: 1; }
+  100% { transform: scaleX(1.06) scaleY(0.96); opacity: 0; }
+}
+
+.anim-spell-destroy { animation: spellDestroySurge calc(0.9s * var(--bw-anim-scale, 1)) cubic-bezier(0.2, 0.9, 0.25, 1) forwards; }
+.anim-spell-damage { animation: spellDestroySurge calc(0.85s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-aoe { animation: spellAoeSweep calc(0.9s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-buff { animation: spellBuffRise calc(0.88s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-heal { animation: spellBuffRise calc(0.88s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-debuff { animation: spellDebuffGlitch calc(0.88s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-gear { animation: spellDebuffGlitch calc(0.86s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-queue { animation: spellDebuffGlitch calc(0.86s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-shift { animation: spellBuffRise calc(0.86s * var(--bw-anim-scale, 1)) ease-out forwards; }
+.anim-spell-policy { animation: policyAuthorizeBeam calc(0.9s * var(--bw-anim-scale, 1)) ease-out forwards; }
+
+@keyframes slotReactionRing {
+  0% { transform: scale(0.86); opacity: 0; }
+  30% { transform: scale(1.06); opacity: 1; }
+  100% { transform: scale(1.16); opacity: 0; }
+}
+
+.anim-target-buff,
+.anim-target-heal,
+.anim-target-silence,
+.anim-target-shield,
+.anim-target-equip-shatter {
+  animation: slotReactionRing calc(0.65s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes equipCalloutRise {
+  0% { transform: translate(-50%, 6px) scale(0.9); opacity: 0; }
+  22% { transform: translate(-50%, -2px) scale(1.04); opacity: 1; }
+  78% { transform: translate(-50%, -8px) scale(1); opacity: 1; }
+  100% { transform: translate(-50%, -14px) scale(0.96); opacity: 0; }
+}
+
+.anim-equip-callout {
+  animation: equipCalloutRise calc(1.15s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes queueDisruptPulse {
+  0% { transform: scale(1); filter: brightness(1); }
+  30% { transform: scale(1.05); filter: brightness(1.35); }
+  65% { transform: scale(0.98); filter: brightness(1.15); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+
+.anim-queue-disrupt {
+  animation: queueDisruptPulse calc(0.68s * var(--bw-anim-scale, 1)) ease-out;
+}
+
+/* 2. Board Micro-Impact Shudder */
+@keyframes boardImpactShudder {
+  0% { transform: translate(0, 0); }
+  20% { transform: translate(-3px, 2px) rotate(-0.2deg); }
+  40% { transform: translate(3px, -2px) rotate(0.2deg); }
+  60% { transform: translate(-2px, 1px); }
+  80% { transform: translate(1px, -1px); }
+  100% { transform: translate(0, 0); }
+}
+
+.anim-board-shudder {
+  animation: boardImpactShudder calc(0.32s * var(--bw-anim-scale, 1)) ease-out forwards;
+}
+
+/* 3. Collision Burst Overlays */
+@keyframes clashBurstAnim {
+  0% {
+    transform: scale(0.4) rotate(0deg);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.2) rotate(15deg);
+    opacity: 1;
+    filter: brightness(1.8) drop-shadow(0 0 16px rgba(245, 158, 11, 0.95));
+  }
+  70% {
+    transform: scale(1.4) rotate(30deg);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.6) rotate(45deg);
+    opacity: 0;
+  }
+}
+
+.anim-clash-burst {
+  animation: clashBurstAnim calc(0.42s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes bufferDeflectAnim {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  30% {
+    transform: scale(1.25);
+    opacity: 1;
+    filter: brightness(1.8) drop-shadow(0 0 20px rgba(56, 189, 248, 1));
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.anim-buffer-deflect {
+  animation: bufferDeflectAnim calc(0.42s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes moraleShockwaveAnim {
+  0% {
+    transform: scale(0.5);
+    opacity: 0;
+  }
+  25% {
+    transform: scale(1.15);
+    opacity: 1;
+    box-shadow: 0 0 35px 8px rgba(239, 68, 68, 0.95), inset 0 0 20px rgba(239, 68, 68, 0.8);
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+    box-shadow: 0 0 50px 15px rgba(239, 68, 68, 0);
+  }
+}
+
+.anim-morale-shockwave {
+  animation: moraleShockwaveAnim calc(0.48s * var(--bw-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+/* 4. Enhanced Floating Combat Damage & Status Medallions */
+@keyframes floatDamageMedallion {
+  0% {
+    opacity: 0;
+    transform: translateY(0) scale(0.5);
+  }
+  25% {
+    opacity: 1;
+    transform: translateY(-22px) scale(1.35);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-44px) scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-64px) scale(0.9);
+  }
+}
+
+.anim-damage-medallion {
+  animation: floatDamageMedallion calc(1.3s * var(--bw-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.medallion-damage-hp {
+  background: linear-gradient(135deg, #b91c1c 0%, #dc2626 50%, #7f1d1d 100%);
+  border: 2px solid #fecaca;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.85), 0 4px 10px rgba(0, 0, 0, 0.9);
+}
+
+.medallion-damage-buf {
+  background: linear-gradient(135deg, #0369a1 0%, #0284c7 50%, #0c4a6e 100%);
+  border: 2px solid #bae6fd;
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.9), 0 4px 10px rgba(0, 0, 0, 0.9);
+}
+
+.medallion-damage-morale {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 40%, #7f1d1d 100%);
+  border: 2.5px solid #fde047;
+  color: #fef08a;
+  box-shadow: 0 0 25px rgba(239, 68, 68, 0.95), 0 0 12px rgba(251, 191, 36, 0.8), 0 6px 14px rgba(0, 0, 0, 0.95);
+}
+
+/* 5. Policy & Incident Authorization Ceremony Effect */
+@keyframes policyAuthorizeBeam {
+  0% {
+    opacity: 0;
+    transform: scale(0.7) translateY(10px);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.05) translateY(-5px);
+    filter: drop-shadow(0 0 25px rgba(245, 158, 11, 0.9));
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9) translateY(-15px);
+  }
+}
+
+.anim-action-authorize {
+  animation: policyAuthorizeBeam calc(0.9s * var(--bw-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  pointer-events: none;
+}
+
+/* Guard Shield Glow */
+@keyframes guardShieldPulse {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(59, 130, 246, 0.5), inset 0 0 6px rgba(59, 130, 246, 0.3);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(59, 130, 246, 0.9), inset 0 0 14px rgba(59, 130, 246, 0.5);
+  }
+}
+
+.guard-shield-glow {
+  animation: guardShieldPulse 2.5s infinite ease-in-out;
+}
+
+/* ==========================================================================
+   PREMIUM DIGITAL COLLECTIBLE CARD SYSTEM (MILESTONE 3)
+   ========================================================================== */
+
+/* 3D Shift Cost Hex Crystal */
+.mana-crystal-facet {
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 45%, #0369a1 70%, #082f49 100%);
+  box-shadow: 
+    inset 0 1px 2px rgba(255, 255, 255, 0.8),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.6),
+    0 4px 8px rgba(0, 0, 0, 0.8),
+    0 0 10px rgba(56, 189, 248, 0.5);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+
+.mana-crystal-rim {
+  background: linear-gradient(135deg, #e2e8f0 0%, #94a3b8 40%, #475569 70%, #1e293b 100%);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.9);
+  clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+}
+
+/* Rarity Gems */
+.rarity-gem-common {
+  background: radial-gradient(circle at 35% 30%, #cbd5e1 0%, #64748b 60%, #334155 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6), 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.rarity-gem-uncommon {
+  background: radial-gradient(circle at 35% 30%, #6ee7b7 0%, #059669 60%, #064e3b 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 0 8px rgba(16, 185, 129, 0.6), 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.rarity-gem-rare {
+  background: radial-gradient(circle at 35% 30%, #93c5fd 0%, #2563eb 60%, #1e3a8a 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.8), 0 0 10px rgba(59, 130, 246, 0.7), 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.rarity-gem-supervisor {
+  background: radial-gradient(circle at 35% 30%, #fde047 0%, #f59e0b 50%, #b45309 80%, #78350f 100%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 0 14px rgba(245, 158, 11, 0.9), 0 2px 4px rgba(0, 0, 0, 0.8);
+  animation: supervisorGemGlow 2.5s infinite alternate ease-in-out;
+}
+
+@keyframes supervisorGemGlow {
+  0% { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 0 10px rgba(245, 158, 11, 0.7), 0 2px 4px rgba(0, 0, 0, 0.8); }
+  100% { box-shadow: inset 0 1px 1px rgba(255, 255, 255, 1), 0 0 18px rgba(245, 158, 11, 1), 0 2px 4px rgba(0, 0, 0, 0.9); }
+}
+
+/* Card Frames by Card Type */
+
+/* 1. Character Frame: Dimensional sculpted arch, corner brackets */
+.card-frame-character {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 40%, #090d16 100%);
+  border-color: #475569;
+}
+
+/* 2. Incident Frame: Clipped industrial hazard alert with diagonal hazard stripes */
+.card-frame-incident {
+  background: linear-gradient(180deg, #2a1215 0%, #18090b 40%, #0d0405 100%);
+  border-color: #dc2626;
+  position: relative;
+}
+
+.hazard-stripes-top {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.8),
+    rgba(239, 68, 68, 0.8) 6px,
+    rgba(24, 9, 11, 0.9) 6px,
+    rgba(24, 9, 11, 0.9) 12px
+  );
+}
+
+/* 3. Equipment Frame: Sturdy brushed titanium with rivet points */
+.card-frame-equipment {
+  background: linear-gradient(180deg, #1c2630 0%, #111822 40%, #0b0f16 100%);
+  border-color: #0284c7;
+}
+
+/* 4. Policy Frame: Institutional document parchment with executive gold filigree */
+.card-frame-policy {
+  background: linear-gradient(180deg, #2b2416 0%, #1a160d 40%, #0e0c07 100%);
+  border-color: #d97706;
+}
+
+/* Stat Medallions (Efficiency Attack & Stamina Defense) */
+.stat-medallion-attack {
+  background: radial-gradient(circle at 35% 30%, #ef4444 0%, #b91c1c 55%, #7f1d1d 90%, #450a0a 100%);
+  box-shadow: 
+    inset 0 1px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.85);
+}
+
+.stat-medallion-stamina {
+  background: radial-gradient(circle at 35% 30%, #10b981 0%, #047857 55%, #064e3b 90%, #022c22 100%);
+  box-shadow: 
+    inset 0 1px 2px rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.85);
+}
+
+.stat-medallion-buffer {
+  background: radial-gradient(circle at 35% 30%, #38bdf8 0%, #0284c7 55%, #0369a1 90%, #082f49 100%);
+  box-shadow: 
+    inset 0 1px 2px rgba(255, 255, 255, 0.7),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.85),
+    0 0 10px rgba(56, 189, 248, 0.7);
+}
+
+.stat-medallion-influence {
+  background: radial-gradient(circle at 35% 30%, #fbbf24 0%, #d97706 55%, #92400e 90%, #451a03 100%);
+  box-shadow: 
+    inset 0 1px 2px rgba(255, 255, 255, 0.6),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.7),
+    0 4px 8px rgba(0, 0, 0, 0.85);
+}
+
+/* ==========================================================================
+   STAGE 3F: PREMIUM COMMERCIAL COLLECTIBLE CARD PRESENTATION
+   ========================================================================== */
+
+/* 1. Rarity Foil & Bezel Treatments */
+.card-rarity-common {
+  border-color: #475569;
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.85), 0 2px 6px -1px rgba(0, 0, 0, 0.6);
+}
+
+.card-rarity-uncommon {
+  border-color: #10b981;
+  box-shadow: 0 10px 28px -4px rgba(16, 185, 129, 0.25), 0 0 12px rgba(16, 185, 129, 0.15), 0 4px 8px rgba(0, 0, 0, 0.85);
+}
+
+.card-rarity-rare {
+  border-color: #38bdf8;
+  box-shadow: 0 12px 32px -4px rgba(56, 189, 248, 0.35), 0 0 16px rgba(56, 189, 248, 0.2), 0 4px 10px rgba(0, 0, 0, 0.9);
+}
+
+.card-rarity-supervisor {
+  border-color: #fbbf24;
+  box-shadow: 0 14px 40px -4px rgba(245, 158, 11, 0.45), 0 0 22px rgba(245, 158, 11, 0.25), 0 6px 14px rgba(0, 0, 0, 0.95);
+  position: relative;
+}
+
+/* Subtle Supervisor Holographic Shimmer Ribbon */
+@keyframes supervisorHoloShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.card-holo-shimmer {
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.04) 25%,
+    rgba(251, 191, 36, 0.12) 45%,
+    rgba(56, 189, 248, 0.12) 55%,
+    rgba(255, 255, 255, 0.04) 75%,
+    transparent 100%
+  );
+  background-size: 250% 250%;
+  animation: supervisorHoloShimmer 6s infinite ease-in-out;
+  pointer-events: none;
+}
+
+/* Card Silhouette & Blueprint Grid Patterns */
+.bg-blueprint-grid {
+  background-image: 
+    linear-gradient(to right, rgba(56, 189, 248, 0.07) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.07) 1px, transparent 1px);
+  background-size: 12px 12px;
+}
+
+.bg-institutional-parchment {
+  background-image: 
+    radial-gradient(rgba(245, 158, 11, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 20, 10, 0.3), rgba(15, 10, 5, 0.6));
+  background-size: 8px 8px, 100% 100%;
+}
+
+.bg-caution-hatch {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.15),
+    rgba(239, 68, 68, 0.15) 8px,
+    transparent 8px,
+    transparent 16px
+  );
+}
+
+/* Tactile Micro-Bezel Card Corner Insets */
+.card-bezel-inset {
+  box-shadow: 
+    inset 0 1px 1px rgba(255, 255, 255, 0.25),
+    inset 0 -1px 2px rgba(0, 0, 0, 0.8),
+    0 1px 3px rgba(0, 0, 0, 0.9);
+}
+
+/* High-Contrast Rules Text Shield Box */
+.card-text-shield {
+  background: linear-gradient(180deg, rgba(8, 12, 19, 0.96) 0%, rgba(5, 8, 13, 0.98) 100%);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.9), inset 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* ============================================================================
+   STAGE 3F-E: CHARACTER PRESENCE & CARD SUMMONING VISUAL DEVELOPMENT
+   ============================================================================ */
+
+/* 1. Supervisor Ambient Presence & Field Command Aura */
+@keyframes supervisorPresenceGlow {
+  0%, 100% {
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.35), inset 0 0 10px rgba(245, 158, 11, 0.2);
+    filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.4));
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(245, 158, 11, 0.65), inset 0 0 16px rgba(245, 158, 11, 0.4);
+    filter: drop-shadow(0 0 14px rgba(245, 158, 11, 0.7));
+  }
+}
+
+.anim-supervisor-presence {
+  animation: supervisorPresenceGlow 3.6s ease-in-out infinite;
+}
+
+/* 2. Tactile Card Deployment & Pedestal Summoning Slam */
+@keyframes minionSummonReveal {
+  0% {
+    transform: scale(0.65) translateY(-36px);
+    opacity: 0;
+    filter: brightness(2.2) drop-shadow(0 0 30px rgba(245, 158, 11, 1));
+  }
+  55% {
+    transform: scale(1.1) translateY(4px);
+    opacity: 1;
+    filter: brightness(1.4);
+  }
+  75% {
+    transform: scale(0.96) translateY(-2px);
+    filter: brightness(1.15);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+    filter: brightness(1);
+  }
+}
+
+.anim-minion-summon-reveal {
+  animation: minionSummonReveal calc(0.65s * var(--bw-anim-scale, 1)) cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+  z-index: 40 !important;
+}
+
+/* Pedestal Arrival Energy Ring */
+@keyframes summonImpactRing {
+  0% {
+    transform: scale(0.3);
+    opacity: 1;
+    border-color: rgba(251, 191, 36, 1);
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.9), inset 0 0 12px rgba(245, 158, 11, 0.8);
+  }
+  60% {
+    transform: scale(1.25);
+    opacity: 0.8;
+    border-color: rgba(245, 158, 11, 0.8);
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+    box-shadow: 0 0 35px rgba(245, 158, 11, 0);
+  }
+}
+
+.anim-summon-impact-ring {
+  animation: summonImpactRing calc(0.55s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+/* 3. Enhanced Defeat Archive Embers & Disintegration Shards */
+@keyframes defeatArchiveEmber {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  50% {
+    opacity: 0.8;
+    transform: translateY(-16px) scale(0.8) rotate(45deg);
+    filter: blur(0.5px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-36px) scale(0.3) rotate(90deg);
+    filter: blur(1.5px);
+  }
+}
+
+.anim-defeat-ember {
+  animation: defeatArchiveEmber calc(0.5s * var(--bw-anim-scale, 1)) ease-out forwards;
+  pointer-events: none;
+}
+
+/* Global Animation Speed = Off ('instant'): skip heavy combat animations while keeping outcome callouts readable */
+[data-combat-speed="instant"] .anim-attack-strike-player,
+[data-combat-speed="instant"] .anim-attack-strike-opp,
+[data-combat-speed="instant"] .anim-attack-anticipate-player,
+[data-combat-speed="instant"] .anim-attack-anticipate-opp,
+[data-combat-speed="instant"] .anim-attack-up,
+[data-combat-speed="instant"] .anim-attack-down,
+[data-combat-speed="instant"] .anim-board-shudder,
+[data-combat-speed="instant"] .anim-damage-recoil,
+[data-combat-speed="instant"] .anim-defeat-exit,
+[data-combat-speed="instant"] .anim-defeat-ember,
+[data-combat-speed="instant"] .anim-hero-damage,
+[data-combat-speed="instant"] .anim-hero-heal,
+[data-combat-speed="instant"] .anim-clash-burst,
+[data-combat-speed="instant"] .anim-buffer-deflect,
+[data-combat-speed="instant"] .anim-morale-shockwave,
+[data-combat-speed="instant"] .anim-impact-flash,
+[data-combat-speed="instant"] .anim-minion-summon-reveal,
+[data-combat-speed="instant"] .anim-summon-impact-ring,
+[data-combat-speed="instant"] .anim-equip-attach-pulse,
+[data-combat-speed="instant"] .anim-direct-strike-bolt-player,
+[data-combat-speed="instant"] .anim-direct-strike-bolt-opp,
+[data-combat-speed="instant"] .anim-action-authorize,
+[data-combat-speed="instant"] .anim-spell-destroy,
+[data-combat-speed="instant"] .anim-spell-damage,
+[data-combat-speed="instant"] .anim-spell-aoe,
+[data-combat-speed="instant"] .anim-spell-buff,
+[data-combat-speed="instant"] .anim-spell-heal,
+[data-combat-speed="instant"] .anim-spell-debuff,
+[data-combat-speed="instant"] .anim-spell-gear,
+[data-combat-speed="instant"] .anim-spell-queue,
+[data-combat-speed="instant"] .anim-spell-shift,
+[data-combat-speed="instant"] .anim-spell-policy,
+[data-combat-speed="instant"] .anim-target-buff,
+[data-combat-speed="instant"] .anim-target-heal,
+[data-combat-speed="instant"] .anim-target-silence,
+[data-combat-speed="instant"] .anim-target-shield,
+[data-combat-speed="instant"] .anim-target-equip-shatter,
+[data-combat-speed="instant"] .anim-policy-enact,
+[data-combat-speed="instant"] .anim-policy-repeal,
+[data-combat-speed="instant"] .anim-queue-disrupt {
+  animation: none !important;
+  transform: none !important;
+}
+
+[data-combat-speed="instant"] .anim-damage-medallion,
+[data-combat-speed="instant"] .anim-float-damage {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: translateY(-16px) !important;
+}
+
+[data-combat-speed="instant"] .anim-ability-trigger-cue,
+[data-combat-speed="instant"] .anim-equip-callout {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: translate(-50%, 0) !important;
+}
+
+/* 4. Match-Ending Presentation Banners */
+@keyframes victoryBannerEntrance {
+  0% {
+    transform: scale(0.5) translateY(40px);
+    opacity: 0;
+    filter: drop-shadow(0 0 40px rgba(245, 158, 11, 0));
+  }
+  60% {
+    transform: scale(1.06) translateY(-6px);
+    opacity: 1;
+    filter: drop-shadow(0 0 45px rgba(245, 158, 11, 0.9));
+  }
+  80% {
+    transform: scale(0.98) translateY(2px);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+    filter: drop-shadow(0 0 30px rgba(245, 158, 11, 0.7));
+  }
+}
+
+.anim-victory-banner {
+  animation: victoryBannerEntrance 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes defeatBannerEntrance {
+  0% {
+    transform: scale(1.4) rotate(-8deg);
+    opacity: 0;
+  }
+  50% {
+    transform: scale(0.95) rotate(2deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 35px rgba(239, 68, 68, 0.9));
+  }
+  75% {
+    transform: scale(1.02) rotate(-1deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    filter: drop-shadow(0 0 25px rgba(239, 68, 68, 0.7));
+  }
+}
+
+.anim-defeat-banner {
+  animation: defeatBannerEntrance 0.55s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+}
+
+
+
+/* ============================================================================
+   STAGE V1 MASTER VISUAL OVERHAUL: PREMIUM HEARTHSTONE-TIER CCG CARD & BOARD STYLES
+   ============================================================================ */
+
+/* 1. Dimensional Physical Card Chassis */
+.ccg-card-chassis {
+  position: relative;
+  border-radius: 1.4rem;
+  box-shadow: 
+    0 16px 36px -6px rgba(0, 0, 0, 0.9),
+    0 8px 16px -4px rgba(0, 0, 0, 0.75),
+    inset 0 2px 3px rgba(255, 255, 255, 0.22),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.6);
+  transform-style: preserve-3d;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease;
+}
+
+.ccg-card-chassis:hover {
+  box-shadow: 
+    0 24px 48px -8px rgba(0, 0, 0, 0.95),
+    0 12px 24px -4px rgba(0, 0, 0, 0.8),
+    inset 0 2px 4px rgba(255, 255, 255, 0.3);
+}
+
+/* 2. Ornate Category-Specific Card Frames */
+/* Work Study (Character) - Sculpted Warm Brass & Dark Steel */
+.ccg-frame-character {
+  background: linear-gradient(180deg, #332617 0%, #1e1914 25%, #12100d 75%, #080605 100%);
+  border: 3.5px solid #d4af37;
+  box-shadow: 
+    inset 0 0 12px rgba(212, 175, 55, 0.35),
+    inset 0 2px 4px rgba(255, 255, 255, 0.4),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Equipment - Precision Gunmetal Titanium with Mechanical Mounts */
+.ccg-frame-equipment {
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 35%, #090d16 80%, #020617 100%);
+  border: 3.5px solid #94a3b8;
+  box-shadow: 
+    inset 0 0 14px rgba(56, 189, 248, 0.25),
+    inset 0 2px 4px rgba(255, 255, 255, 0.35),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Webco (Incident) - Volcanic Obsidian Stone with Glowing Hazard Runes */
+.ccg-frame-incident {
+  background: linear-gradient(180deg, #380d15 0%, #1c060a 35%, #0f0305 80%, #050102 100%);
+  border: 3.5px solid #f43f5e;
+  box-shadow: 
+    inset 0 0 18px rgba(244, 63, 94, 0.4),
+    inset 0 2px 4px rgba(255, 255, 255, 0.3),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Policy - Heavy Gilded Administrative Parchment & Archival Brass */
+.ccg-frame-policy {
+  background: linear-gradient(180deg, #2e2111 0%, #1e150a 35%, #130d06 80%, #080502 100%);
+  border: 3.5px solid #eab308;
+  box-shadow: 
+    inset 0 0 16px rgba(234, 179, 8, 0.3),
+    inset 0 2px 4px rgba(255, 255, 255, 0.4),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* Supervisor Majestic Arch - Ornate 24k Gold Filigree with Winged Crest */
+.ccg-frame-supervisor {
+  border: 4px solid #fbbf24 !important;
+  box-shadow: 
+    0 0 26px rgba(245, 158, 11, 0.5),
+    inset 0 0 16px rgba(245, 158, 11, 0.45),
+    inset 0 2px 4px rgba(255, 255, 255, 0.6) !important;
+}
+
+/* 3. Dimensional 3D Shift Length Hex Gem (Hearthstone Mana Jewel Equivalent) */
+.ccg-shift-crystal-socket {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 40;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.95));
+}
+
+.ccg-shift-crystal-facet {
+  width: 28px;
+  height: 28px;
+  background: radial-gradient(circle at 35% 30%, #cffafe 0%, #06b6d4 40%, #0e7490 75%, #164e63 100%);
+  border: 2px solid #f8fafc;
+  border-radius: 7px;
+  transform: rotate(45deg);
+  box-shadow: 
+    0 0 12px rgba(6, 182, 212, 0.85),
+    inset 0 2px 4px rgba(255, 255, 255, 0.95),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ccg-shift-crystal-number {
+  transform: rotate(-45deg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 900;
+  font-size: 14px;
+  color: #ffffff;
+  text-shadow: 
+    0 2px 4px rgba(0, 0, 0, 0.95),
+    0 0 8px rgba(6, 182, 212, 0.8);
+  line-height: 1;
+}
+
+/* Compact scale for hand & collection */
+.ccg-shift-crystal-compact .ccg-shift-crystal-facet {
+  width: 22px;
+  height: 22px;
+  border-width: 1.5px;
+  border-radius: 5px;
+}
+.ccg-shift-crystal-compact .ccg-shift-crystal-number {
+  font-size: 11.5px;
+}
+
+/* 4. Stat Medallions (Bottom Attack & Stamina Plates) */
+.ccg-stat-attack {
+  position: absolute;
+  bottom: 2px;
+  left: 2px;
+  z-index: 40;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 45%, #b45309 80%, #78350f 100%);
+  border: 2px solid #fef3c7;
+  box-shadow: 
+    0 4px 8px rgba(0, 0, 0, 0.9),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ccg-stat-attack-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 900;
+  font-size: 13.5px;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+  line-height: 1;
+}
+
+.ccg-stat-stamina {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  z-index: 40;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #fecdd3 0%, #e11d48 45%, #9f1239 80%, #4c0519 100%);
+  border: 2px solid #ffe4e6;
+  box-shadow: 
+    0 4px 8px rgba(0, 0, 0, 0.9),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ccg-stat-stamina-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 900;
+  font-size: 13.5px;
+  color: #ffffff;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+  line-height: 1;
+}
+
+/* Option A Stamina Buffer variant */
+.ccg-stat-buffer {
+  background: radial-gradient(circle at 35% 30%, #cffafe 0%, #06b6d4 45%, #0e7490 80%, #164e63 100%) !important;
+  border-color: #a5f3fc !important;
+  box-shadow: 
+    0 0 16px rgba(6, 182, 212, 0.9),
+    0 5px 10px rgba(0, 0, 0, 0.9),
+    inset 0 2px 3px rgba(255, 255, 255, 0.9) !important;
+}
+
+/* 5. Rarity Diamond Socket in Card Crossbar */
+.ccg-rarity-diamond {
+  width: 14px;
+  height: 14px;
+  transform: rotate(45deg);
+  border: 1.5px solid #cbd5e1;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.8), inset 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+.ccg-rarity-common {
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #cbd5e1 50%, #64748b 100%);
+}
+.ccg-rarity-uncommon {
+  background: radial-gradient(circle at 35% 35%, #a7f3d0 0%, #10b981 50%, #047857 100%);
+  border-color: #6ee7b7;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.7);
+}
+.ccg-rarity-rare {
+  background: radial-gradient(circle at 35% 35%, #bae6fd 0%, #0284c7 50%, #0369a1 100%);
+  border-color: #7dd3fc;
+  box-shadow: 0 0 10px rgba(2, 132, 199, 0.85);
+}
+.ccg-rarity-supervisor {
+  background: radial-gradient(circle at 35% 35%, #fef08a 0%, #f59e0b 50%, #b45309 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(245, 158, 11, 0.9);
+}
+
+/* 6. Artwork Aperture Inset Bevel */
+.ccg-artwork-window {
+  position: relative;
+  overflow: hidden;
+  border-top: 2px solid rgba(212, 175, 55, 0.55);
+  border-bottom: 2px solid rgba(212, 175, 55, 0.55);
+  box-shadow: 
+    inset 0 6px 14px rgba(0, 0, 0, 0.85),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.7),
+    0 1px 0 rgba(255, 255, 255, 0.12);
+  background: #020617;
+}
+
+/* ============================================================================
+   WORK PACKAGE C: INDUSTRIAL FANTASY LAYERED CARD FRAME HARDWARE
+   ============================================================================ */
+.bw-inner-trim-channel {
+  position: absolute;
+  inset: 4px;
+  border-radius: 1.1rem;
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.65);
+  z-index: 15;
+}
+
+.card-rarity-uncommon .bw-inner-trim-channel {
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.card-rarity-rare .bw-inner-trim-channel {
+  border-color: rgba(56, 189, 248, 0.55);
+}
+
+.card-rarity-supervisor .bw-inner-trim-channel {
+  border-color: rgba(251, 191, 36, 0.7);
+}
+
+.bw-corner-bolster {
+  position: absolute;
+  z-index: 25;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.9));
+}
+.bw-corner-tl { top: 2px; left: 2px; }
+.bw-corner-tr { top: 2px; right: 2px; }
+.bw-corner-bl { bottom: 2px; left: 2px; }
+.bw-corner-br { bottom: 2px; right: 2px; }
+
+.bw-supervisor-crown {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 42;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #fef08a 0%, #f59e0b 55%, #b45309 100%);
+  border: 1.5px solid #fffbeb;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.85), 0 0 10px rgba(251, 191, 36, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.bw-unique-seal {
+  position: absolute;
+  top: 4px;
+  right: 26px;
+  z-index: 35;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+  border: 1px solid rgba(56, 189, 248, 0.75);
+  color: #bae6fd;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+
+.bw-unique-seal-compact {
+  right: 22px;
+  padding: 0px 4px;
+  font-size: 6px;
+}
+
+.bw-nameplate-plaque {
+  background: linear-gradient(180deg, rgba(30, 27, 22, 0.96) 0%, rgba(12, 14, 20, 0.98) 100%);
+  border-top: 1px solid rgba(255, 255, 255, 0.18);
+  border-bottom: 1.5px solid rgba(212, 175, 55, 0.55);
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.7);
+}
+
+.bw-work-order-plaque {
+  background: linear-gradient(180deg, rgba(15, 19, 28, 0.94) 0%, rgba(7, 9, 14, 0.98) 100%);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.85);
+}
+
+/* 7. Tabletop 3D Battlefield Perspective */
+.battlefield-3d-perspective {
+  perspective: 1200px;
+  perspective-origin: center 45%;
+}
+
+.battlefield-table-tilted {
+  transform: none;
+  transform-origin: center 30%;
+  transition: transform 0.3s ease-out;
+}
+
+/* Sculpted Card Slot Drop Bays */
+.card-slot-3d {
+  background: radial-gradient(circle at 50% 40%, rgba(30, 41, 59, 0.4) 0%, rgba(15, 23, 42, 0.85) 70%, rgba(2, 6, 23, 0.95) 100%);
+  border: 2px dashed rgba(212, 175, 55, 0.35);
+  border-radius: 1.5rem;
+  box-shadow: 
+    inset 0 4px 12px rgba(0, 0, 0, 0.95),
+    inset 0 0 6px rgba(0, 0, 0, 0.8),
+    0 1px 2px rgba(255, 255, 255, 0.08);
+  transition: all 0.2s ease;
+}
+
+.card-slot-3d:hover {
+  border-color: rgba(245, 158, 11, 0.8);
+  box-shadow: 
+    inset 0 4px 14px rgba(0, 0, 0, 0.95),
+    0 0 16px rgba(245, 158, 11, 0.35);
+}
+
+/* 8. Studio Lighting Vignette */
+.studio-lighting-vignette {
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.4) 65%, rgba(0, 0, 0, 0.95) 100%);
+}
+
+/* ============================================================================
+   PHASE M1: ARENA OPENING MENU — SCOPED FALLBACK & MOTION FOUNDATION
+   Strictly GPU-composited (transform & opacity only); zero global overrides.
+   ============================================================================ */
+
+/* 1. Dark-Slate / Cobalt Fallback Backdrop & Parallax Layer Primitives */
+.arena-menu-backdrop-fallback {
+  background-color: #090e1a;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 62% 46%, rgba(245, 158, 11, 0.14) 0%, rgba(30, 58, 138, 0.22) 42%, rgba(9, 14, 26, 0.96) 100%),
+    linear-gradient(180deg, #0b1326 0%, #111c38 48%, #070b14 100%);
+}
+
+.arena-menu-parallax-layer {
+  will-change: transform;
+  transform: translate3d(var(--arena-parallax-x, 0px), var(--arena-parallax-y, 0px), 0);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+  user-select: none;
+}
+
+/* 2. Subtle Volumetric Spotlight Cone Drift */
+@keyframes arenaMenuSpotlightDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-3.2deg) scaleY(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(6px, 0, 0) rotate(3.2deg) scaleY(1.03);
+    opacity: 0.9;
+  }
+}
+
+@keyframes arenaMenuSpotlightDriftCounter {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(2.6deg) scaleY(1.02);
+    opacity: 0.68;
+  }
+  50% {
+    transform: translate3d(-6px, 0, 0) rotate(-2.6deg) scaleY(0.99);
+    opacity: 0.86;
+  }
+}
+
+.arena-menu-spotlight-drift {
+  transform-origin: 50% 0%;
+  will-change: transform, opacity;
+  animation: arenaMenuSpotlightDrift 14s ease-in-out infinite;
+}
+
+.arena-menu-spotlight-drift-alt {
+  transform-origin: 50% 0%;
+  will-change: transform, opacity;
+  animation: arenaMenuSpotlightDriftCounter 17s ease-in-out infinite;
+}
+
+/* 3. Gentle Rival Banner Pendulum Sway */
+@keyframes arenaMenuBannerSway {
+  0%, 100% {
+    transform: rotate(-1.35deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: rotate(1.35deg) translate3d(1px, 0, 0);
+  }
+}
+
+.arena-menu-banner-sway {
+  transform-origin: 50% 0%;
+  will-change: transform;
+  animation: arenaMenuBannerSway 9.5s ease-in-out infinite;
+}
+
+.arena-menu-banner-sway-alt {
+  transform-origin: 50% 0%;
+  will-change: transform;
+  animation: arenaMenuBannerSway 11s ease-in-out -3.5s infinite;
+}
+
+/* 4. Slow Ambient Golden Dust Movement */
+@keyframes arenaMenuDustFloat {
+  0% {
+    transform: translate3d(0, 14px, 0) scale(0.85);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.65;
+  }
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate3d(10px, -38px, 0) scale(1.08);
+    opacity: 0;
+  }
+}
+
+.arena-menu-dust-mote {
+  will-change: transform, opacity;
+  animation: arenaMenuDustFloat var(--arena-dust-duration, 12s) linear var(--arena-dust-delay, 0s) infinite;
+  pointer-events: none;
+}
+
+/* 5. Subtle Metallic Hover Gleam (GPU-composited ::after sheen sweep) */
+.arena-menu-hover-gleam {
+  position: relative;
+  overflow: hidden;
+}
+
+.arena-menu-hover-gleam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    rgba(255, 255, 255, 0) 20%,
+    rgba(253, 230, 138, 0.28) 50%,
+    rgba(255, 255, 255, 0) 80%
+  );
+  transform: translate3d(-135%, 0, 0) skewX(-18deg);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, opacity;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease-out;
+}
+
+.arena-menu-hover-gleam:hover::after,
+.arena-menu-hover-gleam:focus-visible::after {
+  transform: translate3d(135%, 0, 0) skewX(-18deg);
+  opacity: 1;
+}
+
+/* 6. Arena Opening Menu — Reduced-Motion Accessibility Override */
+@media (prefers-reduced-motion: reduce) {
+  .arena-menu-spotlight-drift,
+  .arena-menu-spotlight-drift-alt,
+  .arena-menu-banner-sway,
+  .arena-menu-banner-sway-alt {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .arena-menu-dust-mote {
+    animation: none !important;
+    opacity: 0 !important;
+    transform: none !important;
+  }
+
+  .arena-menu-parallax-layer {
+    transition: none !important;
+    transform: translate3d(0, 0, 0) !important;
+  }
+
+  .arena-menu-hover-gleam::after,
+  .arena-menu-hover-gleam:hover::after,
+  .arena-menu-hover-gleam:focus-visible::after {
+    transition: none !important;
+    transform: none !important;
+    opacity: 0 !important;
+  }
+}
+
+/* ============================================================================
+   PHASE DS-1: GRAND BOOKING ARENA — VISUAL DESIGN TOKENS & MODAL TRANSITIONS
+   Theme: Forged Iron, Aged Brass & Dark Cathedral Timber
+   Zero external font requests; explicit transition properties only; preserves M1 foundation.
+   ============================================================================ */
+
+:root {
+  /* Obsidian, Blackened Iron & Cathedral Timber Surfaces */
+  --bw-surface-obsidian: #080a0f;
+  --bw-surface-iron-950: #0c0f16;
+  --bw-surface-iron-900: #121620;
+  --bw-surface-iron-800: #1a202d;
+  --bw-surface-timber-900: #1c1510;
+  --bw-surface-timber-800: #271d15;
+  --bw-surface-glass: rgba(11, 14, 21, 0.78);
+  --bw-surface-glass-strong: rgba(10, 13, 19, 0.9);
+  --bw-surface-backdrop: rgba(5, 7, 11, 0.82);
+
+  /* Aged Brass & Antique Gold Accents */
+  --bw-brass-bright: #e8c77a;
+  --bw-brass-mid: #b98b3a;
+  --bw-brass-deep: #7a571f;
+  --bw-brass-groove: #4a3412;
+  --bw-gold-glow: rgba(232, 199, 122, 0.24);
+
+  /* Faction & Semantic Accents (Restrained) */
+  --bw-cobalt-bright: #60a5fa;
+  --bw-cobalt-mid: #2563eb;
+  --bw-cobalt-deep: #152b5e;
+  --bw-crimson-bright: #f87171;
+  --bw-crimson-mid: #b91c1c;
+  --bw-crimson-deep: #3d1218;
+  --bw-emerald-bright: #6ee7b7;
+  --bw-emerald-deep: #103328;
+
+  /* Text Hierarchy */
+  --bw-text-primary: #f1e9d8;
+  --bw-text-secondary: #c5ccd8;
+  --bw-text-muted: #8b95a7;
+  --bw-text-on-gold: #151008;
+
+  /* Borders & Dividers */
+  --bw-border-iron: rgba(68, 79, 98, 0.65);
+  --bw-border-brass: rgba(185, 139, 58, 0.52);
+  --bw-border-brass-strong: rgba(232, 199, 122, 0.75);
+  --bw-border-crimson: rgba(185, 28, 28, 0.65);
+  --bw-divider-subtle: rgba(185, 139, 58, 0.22);
+
+  /* Focus Indicators */
+  --bw-focus-ring: #f2d488;
+  --bw-focus-ring-danger: #fda4af;
+
+  /* Shadows & Depth */
+  --bw-shadow-panel: 0 18px 42px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(232, 199, 122, 0.18);
+  --bw-shadow-plate: 0 6px 16px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 244, 214, 0.16);
+  --bw-shadow-gold: 0 8px 22px rgba(0, 0, 0, 0.72), 0 0 18px rgba(185, 139, 58, 0.22), inset 0 1px 0 rgba(255, 245, 215, 0.45);
+  --bw-shadow-modal: 0 28px 70px rgba(0, 0, 0, 0.92), inset 0 1px 0 rgba(232, 199, 122, 0.24);
+
+  /* Radii */
+  --bw-radius-panel: 12px;
+  --bw-radius-button: 8px;
+  --bw-radius-badge: 6px;
+
+  /* Typography Stacks (Zero external font requests) */
+  --bw-font-display: 'Cinzel', 'Palatino Linotype', 'Book Antiqua', Georgia, serif;
+  --bw-font-ui: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+  --bw-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Motion Durations & Easing */
+  --bw-ease-tactile: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --bw-dur-fast: 140ms;
+  --bw-dur-med: 200ms;
+  --bw-dur-modal: 190ms;
+}
+
+.bw-font-display {
+  font-family: var(--bw-font-display);
+}
+
+.bw-font-mono {
+  font-family: var(--bw-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Restrained GPU-composited modal entrance */
+@keyframes bwModalBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bwModalSurfaceIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.bw-modal-backdrop {
+  background-color: var(--bw-surface-backdrop);
+  animation: bwModalBackdropIn var(--bw-dur-modal) var(--bw-ease-tactile) both;
+}
+
+.bw-modal-surface {
+  animation: bwModalSurfaceIn var(--bw-dur-modal) var(--bw-ease-tactile) both;
+}
+
+/* Shared Arena Button Base & Variants (explicit transition properties only) */
+.bw-btn {
+  font-family: var(--bw-font-ui);
+  border-radius: var(--bw-radius-button);
+  transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+  transition-duration: var(--bw-dur-fast);
+  transition-timing-function: var(--bw-ease-tactile);
+}
+
+.bw-btn:focus-visible {
+  outline: 2px solid var(--bw-focus-ring);
+  outline-offset: 2px;
+}
+
+.bw-btn-primary {
+  background-image: linear-gradient(180deg, #deb45f 0%, var(--bw-brass-mid) 52%, #8e6320 100%);
+  border: 1px solid var(--bw-brass-bright);
+  color: var(--bw-text-on-gold);
+  box-shadow: var(--bw-shadow-gold);
+}
+
+.bw-btn-primary:hover:not(:disabled) {
+  background-image: linear-gradient(180deg, #edd087 0%, #cc9d48 52%, #9e7128 100%);
+  transform: translate3d(0, -1px, 0);
+}
+
+.bw-btn-primary:active:not(:disabled) {
+  transform: translate3d(0, 1px, 0) scale(0.985);
+}
+
+.bw-btn-secondary {
+  background-image: linear-gradient(180deg, var(--bw-surface-iron-800) 0%, var(--bw-surface-iron-950) 100%);
+  border: 1px solid var(--bw-border-brass);
+  color: var(--bw-text-primary);
+  box-shadow: var(--bw-shadow-plate);
+}
+
+.bw-btn-secondary:hover:not(:disabled) {
+  border-color: var(--bw-border-brass-strong);
+  color: var(--bw-brass-bright);
+  transform: translate3d(3px, 0, 0);
+}
+
+.bw-btn-secondary:active:not(:disabled) {
+  transform: translate3d(1px, 0, 0) scale(0.99);
+}
+
+.bw-btn-utility {
+  background-color: var(--bw-surface-glass);
+  border: 1px solid var(--bw-border-iron);
+  color: var(--bw-text-secondary);
+}
+
+.bw-btn-utility:hover:not(:disabled) {
+  background-color: var(--bw-surface-iron-800);
+  border-color: var(--bw-border-brass);
+  color: var(--bw-text-primary);
+}
+
+.bw-btn-utility:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+.bw-btn-destructive {
+  background-image: linear-gradient(180deg, #541720 0%, var(--bw-crimson-deep) 100%);
+  border: 1px solid var(--bw-border-crimson);
+  color: #fecdd3;
+  box-shadow: var(--bw-shadow-plate);
+}
+
+.bw-btn-destructive:hover:not(:disabled) {
+  background-image: linear-gradient(180deg, #6d1d29 0%, #4d151d 100%);
+  border-color: var(--bw-crimson-bright);
+  color: #ffffff;
+}
+
+.bw-btn-destructive:focus-visible {
+  outline-color: var(--bw-focus-ring-danger);
+}
+
+.bw-btn-destructive:active:not(:disabled) {
+  transform: scale(0.985);
+}
+
+/* DS-1 Reduced-Motion Accessibility Override */
+@media (prefers-reduced-motion: reduce) {
+  .bw-modal-backdrop,
+  .bw-modal-surface {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .bw-btn,
+  .bw-btn-primary:hover:not(:disabled),
+  .bw-btn-primary:active:not(:disabled),
+  .bw-btn-secondary:hover:not(:disabled),
+  .bw-btn-secondary:active:not(:disabled),
+  .bw-btn-utility:active:not(:disabled),
+  .bw-btn-destructive:active:not(:disabled) {
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .story-next-beacon,
+  .story-gold-cta,
+  .story-boss-banner,
+  .story-ux2-hero,
+  .story-ux2-brass-card,
+  .story-ux2-map-node,
+  .story-ux2-encounter-card,
+  .story-ux2-eva-showcase {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
+   Stage 6D — Story Mode Dark-Fantasy Adventure Hub Utilities
+   ============================================================================ */
+.story-serif-title {
+  font-family: Georgia, 'Palatino Linotype', 'Book Antiqua', serif;
+  letter-spacing: 0.03em;
+}
+
+.story-spotlight-surface {
+  background-image: linear-gradient(180deg, #171a24 0%, #0e1119 100%);
+  border: 1px solid rgba(212, 175, 55, 0.28);
+  box-shadow: inset 0 1px 0 rgba(231, 200, 110, 0.14), 0 20px 50px rgba(0, 0, 0, 0.65);
+}
+
+.story-stage-surface {
+  background-image: linear-gradient(180deg, #121621 0%, #0b0e16 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.story-boss-banner {
+  background-image: linear-gradient(135deg, rgba(127, 29, 29, 0.72) 0%, rgba(58, 12, 18, 0.92) 65%, rgba(28, 9, 14, 0.96) 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.62);
+  box-shadow: inset 0 1px 0 rgba(231, 200, 110, 0.22), 0 10px 28px rgba(127, 29, 29, 0.28);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.story-boss-banner:hover:not(:disabled) {
+  border-color: rgba(231, 200, 110, 0.85);
+  box-shadow: inset 0 1px 0 rgba(231, 200, 110, 0.3), 0 14px 32px rgba(153, 27, 27, 0.38);
+}
+
+.story-gold-cta {
+  background-image: linear-gradient(180deg, #e5c158 0%, #c89b2c 55%, #a1771c 100%);
+  border: 1px solid rgba(254, 240, 138, 0.55);
+  color: #161004;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 8px 24px rgba(180, 130, 30, 0.32);
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease, box-shadow 160ms ease;
+}
+
+.story-gold-cta:hover:not(:disabled) {
+  filter: brightness(1.07);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 12px 28px rgba(212, 175, 55, 0.4);
+}
+
+.story-gold-cta:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+@keyframes storyBeaconPulse {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+  }
+}
+
+.story-next-beacon {
+  animation: storyBeaconPulse 2.4s ease-in-out infinite;
+}
+
+/* ============================================================================
+   Story Mode UX 2.0 — The Living Booking Centre
+   ============================================================================ */
+.story-mode-paused .story-next-beacon {
+  animation-play-state: paused !important;
+}
+
+.story-ux2-hero {
+  background-color: #0b0f18;
+  border: 1px solid rgba(212, 175, 55, 0.34);
+  box-shadow: inset 0 1px 0 rgba(231, 200, 110, 0.16), 0 24px 60px rgba(0, 0, 0, 0.72);
+}
+
+.story-ux2-brass-card {
+  background-image: linear-gradient(180deg, rgba(22, 27, 39, 0.94) 0%, rgba(12, 15, 23, 0.98) 100%);
+  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  box-shadow: inset 0 1px 0 rgba(240, 216, 126, 0.18), 0 16px 38px rgba(0, 0, 0, 0.65);
+}
+
+.story-ux2-map-frame {
+  background-color: #0b1019;
+  border: 1.5px solid rgba(212, 175, 55, 0.38);
+  box-shadow: inset 0 0 36px rgba(0, 0, 0, 0.65), 0 18px 44px rgba(0, 0, 0, 0.6);
+}
+
+.story-ux2-map-node {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.story-ux2-map-node:hover,
+.story-ux2-map-node:focus-visible {
+  transform: scale(1.06);
+}
+
+.story-ux2-encounter-card {
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.story-ux2-encounter-card:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.story-ux2-eva-showcase {
+  background-image: linear-gradient(135deg, rgba(22, 46, 54, 0.86) 0%, rgba(28, 22, 14, 0.94) 60%, rgba(15, 19, 28, 0.97) 100%);
+  border: 1.5px solid rgba(231, 200, 110, 0.68);
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.2), 0 12px 30px rgba(18, 42, 48, 0.38);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.story-ux2-eva-showcase:hover:not(:disabled) {
+  border-color: rgba(246, 224, 140, 0.9);
+  box-shadow: inset 0 1px 0 rgba(254, 240, 138, 0.3), 0 14px 34px rgba(212, 175, 55, 0.24);
+}
+
+/* ============================================================================
+   Guided Tutorial Audio-Synced Soft Diffused Glow Spotlights
+   (Strictly soft feathered multi-layer radiance — NO hard box borders/rings)
+   ============================================================================ */
+@keyframes bwTutorialSoftPulse {
+  0%, 100% {
+    filter: brightness(1.06) drop-shadow(0 0 18px rgba(251, 191, 36, 0.72)) drop-shadow(0 0 42px rgba(245, 158, 11, 0.42));
+  }
+  50% {
+    filter: brightness(1.16) drop-shadow(0 0 28px rgba(253, 224, 71, 0.92)) drop-shadow(0 0 64px rgba(245, 158, 11, 0.62));
+  }
+}
+
+@keyframes bwTutorialBoxSoftPulse {
+  0%, 100% {
+    box-shadow: 0 0 22px 6px rgba(251, 191, 36, 0.34), 0 0 56px 14px rgba(245, 158, 11, 0.2), inset 0 0 22px rgba(251, 191, 36, 0.16);
+  }
+  50% {
+    box-shadow: 0 0 34px 10px rgba(253, 224, 71, 0.5), 0 0 76px 20px rgba(245, 158, 11, 0.32), inset 0 0 30px rgba(251, 191, 36, 0.26);
+  }
+}
+
+/* Smooth transition for all tutorial highlightable targets inside tutorial arena */
+[data-testid="guided-tutorial-overlay"] [data-opponent-hero="true"],
+[data-testid="guided-tutorial-overlay"] [data-player-hero="true"],
+[data-testid="guided-tutorial-overlay"] [data-tutorial-target],
+[data-testid="guided-tutorial-overlay"] [data-tutorial-card-id],
+[data-testid="guided-tutorial-overlay"] [data-player-slot],
+[data-testid="guided-tutorial-overlay"] [data-testid="booking-queue-conveyor"],
+[data-testid="guided-tutorial-overlay"] [data-tutorial-stat] {
+  transition: box-shadow 320ms ease, filter 320ms ease, transform 320ms ease, background-color 320ms ease;
+}
+
+/* Silhouette / organic targets using feathered drop-shadow glow */
+[data-tutorial-cue="opponent-hero"] [data-opponent-hero="true"],
+[data-tutorial-cue="player-hero"] [data-player-hero="true"],
+[data-tutorial-cue="enemy-targets"] [data-opponent-hero="true"],
+[data-tutorial-cue="hand-runner"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="hand-runner-and-bay"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="hand-julian"] [data-tutorial-card-id="tut-hand-julian"],
+[data-tutorial-cue="ready-avery"] [data-tutorial-card-id="tut-board-avery"],
+[data-tutorial-cue="enemy-guard"] [data-tutorial-card-id="tut-board-evelyn"],
+[data-tutorial-cue="enemy-targets"] [data-tutorial-card-id="tut-board-courier"],
+[data-tutorial-cue="combat-pair"] [data-tutorial-card-id="tut-board-avery"],
+[data-tutorial-cue="combat-pair"] [data-tutorial-card-id="tut-board-evelyn"],
+[data-tutorial-cue="board-units"] [data-tutorial-card-id="tut-board-avery"],
+[data-tutorial-cue="board-units"] [data-tutorial-card-id="tut-board-helena"],
+[data-tutorial-cue="board-units"] [data-tutorial-card-id="tut-board-runner"] {
+  filter: brightness(1.08) drop-shadow(0 0 22px rgba(251, 191, 36, 0.85)) drop-shadow(0 0 48px rgba(245, 158, 11, 0.5));
+  animation: bwTutorialSoftPulse 2.1s ease-in-out infinite;
+  z-index: 45;
+}
+
+/* Gentle elevation for spotlighted hand cards */
+[data-tutorial-cue="hand-runner"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="hand-runner-and-bay"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="hand-julian"] [data-tutorial-card-id="tut-hand-julian"],
+[data-tutorial-cue="card-shift-cost"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="card-attack"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="card-health"] [data-tutorial-card-id="tut-hand-runner"] {
+  z-index: 55;
+}
+
+/* Individual card stat spotlights (soft radial glow around crystal / medallions) */
+[data-tutorial-cue="card-shift-cost"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="card-attack"] [data-tutorial-card-id="tut-hand-runner"],
+[data-tutorial-cue="card-health"] [data-tutorial-card-id="tut-hand-runner"] {
+  filter: drop-shadow(0 0 18px rgba(251, 191, 36, 0.35));
+}
+
+[data-tutorial-cue="card-shift-cost"] [data-tutorial-card-id="tut-hand-runner"] [data-tutorial-stat="shift-cost"],
+[data-tutorial-cue="card-attack"] [data-tutorial-card-id="tut-hand-runner"] [data-tutorial-stat="attack"],
+[data-tutorial-cue="card-health"] [data-tutorial-card-id="tut-hand-runner"] [data-tutorial-stat="health"] {
+  transform: scale(1.24);
+  filter: brightness(1.25) drop-shadow(0 0 14px rgba(253, 224, 71, 0.98)) drop-shadow(0 0 32px rgba(245, 158, 11, 0.82));
+  animation: bwTutorialSoftPulse 1.6s ease-in-out infinite;
+  z-index: 60;
+}
+
+/* Surface / region targets using multi-layer feathered blur glow (no hard ring) */
+[data-tutorial-cue="battlefield-board"] [data-tutorial-target="battlefield-board"],
+[data-tutorial-cue="hand-tray"] [data-tutorial-target="hand-tray"],
+[data-tutorial-cue="open-bay"] [data-player-slot="0"],
+[data-tutorial-cue="hand-runner-and-bay"] [data-player-slot="0"],
+[data-tutorial-cue="practice-action"] [data-tutorial-target="practice-action"],
+[data-tutorial-cue="shift-crystals"] [data-tutorial-target="shift-crystals"],
+[data-tutorial-cue="booking-queue"] [data-testid="booking-queue-conveyor"],
+[data-tutorial-cue="turn-button"] [data-tutorial-target="turn-button"],
+[data-tutorial-cue="ability-triggers"] [data-tutorial-target="ability-triggers"],
+[data-tutorial-cue="player-deck"] [data-tutorial-target="player-deck"],
+[data-tutorial-cue="player-discard"] [data-tutorial-target="player-discard"] {
+  border-radius: 1.25rem;
+  background-color: rgba(251, 191, 36, 0.08);
+  box-shadow: 0 0 28px 8px rgba(251, 191, 36, 0.42), 0 0 64px 18px rgba(245, 158, 11, 0.25), inset 0 0 24px rgba(251, 191, 36, 0.18);
+  animation: bwTutorialBoxSoftPulse 2.1s ease-in-out infinite;
+}
+
+/* Hand tray uses ultra-soft overhead radiance without darkening surrounding table */
+[data-tutorial-cue="hand-tray"] [data-tutorial-target="hand-tray"] {
+  border-radius: 2rem;
+  background-color: rgba(251, 191, 36, 0.06);
+}
+
+/* Respect reduced motion and instant animation speed */
+@media (prefers-reduced-motion: reduce) {
+  [data-tutorial-cue] * {
+    animation: none !important;
+  }
+}
+
+[data-combat-speed="instant"][data-tutorial-cue] * {
+  animation: none !important;
+}
+
+/* ===== Animated Comic Story Mode (transform/opacity only) ===== */
+@keyframes comic-camera-move {
+  from { transform: translate(var(--cam-fx), var(--cam-fy)) scale(var(--cam-fs)); }
+  to { transform: translate(var(--cam-tx), var(--cam-ty)) scale(var(--cam-ts)); }
+}
+@keyframes comic-breathe-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.012); }
+}
+@keyframes comic-entrance-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes comic-entrance-push { from { opacity: 0; transform: scale(1.12); } to { opacity: 1; transform: scale(1); } }
+@keyframes comic-entrance-slam { 0% { opacity: 0; transform: scale(1.25); } 60% { opacity: 1; transform: scale(0.98); } 100% { transform: scale(1); } }
+@keyframes comic-entrance-slide { from { opacity: 0; transform: translateX(6%); } to { opacity: 1; transform: translateX(0); } }
+@keyframes comic-balloon-pop-in { 0% { opacity: 0; transform: scale(0.7); } 70% { opacity: 1; transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes comic-caption-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes comic-inset-slide-left { from { opacity: 0; transform: translateX(-12%) scale(0.96); } to { opacity: 1; transform: translateX(0) scale(1); } }
+@keyframes comic-inset-slide-right { from { opacity: 0; transform: translateX(12%) scale(0.96); } to { opacity: 1; transform: translateX(0) scale(1); } }
+@keyframes comic-inset-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.022); } }
+.comic-camera { animation: comic-camera-move var(--cam-dur, 8000ms) ease-in-out forwards; will-change: transform; }
+.comic-breathe { animation: comic-breathe-pulse 5s ease-in-out infinite; }
+.comic-entrance-fade { animation: comic-entrance-fade 600ms ease-out both; }
+.comic-entrance-push { animation: comic-entrance-push 700ms ease-out both; }
+.comic-entrance-slam { animation: comic-entrance-slam 520ms cubic-bezier(.2,.8,.3,1.2) both; }
+.comic-entrance-slide { animation: comic-entrance-slide 650ms ease-out both; }
+.comic-balloon-pop { animation: comic-balloon-pop-in 380ms ease-out both; transform-origin: bottom center; }
+.comic-caption-in { animation: comic-caption-rise 350ms ease-out both; }
+.comic-inset-enter-left { animation: comic-inset-slide-left 420ms cubic-bezier(.2,.8,.3,1) both; }
+.comic-inset-enter-right { animation: comic-inset-slide-right 420ms cubic-bezier(.2,.8,.3,1) both; }
+.comic-inset-breathe { animation: comic-inset-pulse 4.5s ease-in-out infinite; }
+.comic-static, .comic-static * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .comic-camera, .comic-breathe, .comic-entrance-fade, .comic-entrance-push,
+  .comic-entrance-slam, .comic-entrance-slide, .comic-balloon-pop, .comic-caption-in,
+  .comic-inset-enter-left, .comic-inset-enter-right, .comic-inset-breathe {
+    animation: none !important;
+  }
+}

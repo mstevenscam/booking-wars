@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="s5-studio-clash">
+  <defs>
+    <linearGradient id="bg-s5-studio-clash" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#241c38"/>
+      <stop offset="100%" stop-color="#110d1c"/>
+    </linearGradient>
+    <radialGradient id="halo-s5-studio-clash" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#fce0a2" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#110d1c" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-s5-studio-clash)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-s5-studio-clash)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#d9a441" stroke-width="4.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#fce0a2" stroke-width="1" opacity="0.45"/>
+  
+    <path d="M104 20 L114 34 L128 22 L142 34 L152 20 L147 40 L109 40 Z" fill="#f3c76b" stroke="#5a3b08" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="128" cy="18" r="3" fill="#fff0b8"/>
+    <path d="M22 44 L22 22 L44 22 M234 44 L234 22 L212 22 M22 212 L22 234 L44 234 M234 212 L234 234 L212 234" fill="none" stroke="#d9a441" stroke-width="3" stroke-linecap="round"/>
+  
+      <!-- Split Dual-Crest Arena Emblem: Media Comm (Left Cobalt/Gold) vs Film Prod (Right Crimson/Emerald) -->
+      <clipPath id="left-half"><rect x="24" y="24" width="104" height="208"/></clipPath>
+      <clipPath id="right-half"><rect x="128" y="24" width="104" height="208"/></clipPath>
+      <g clip-path="url(#left-half)">
+        <circle cx="128" cy="128" r="82" fill="#1e3d6b" stroke="#76b4f5" stroke-width="4"/>
+        <!-- DSLR Camera Icon -->
+        <rect x="64" y="106" width="52" height="36" rx="6" fill="#0f1d33" stroke="#99c8ff" stroke-width="2.5"/>
+        <rect x="76" y="96" width="22" height="12" rx="3" fill="#0f1d33" stroke="#99c8ff" stroke-width="2"/>
+        <circle cx="90" cy="124" r="11" fill="#4aa3ff" stroke="#ffffff" stroke-width="2.5"/>
+      </g>
+      <g clip-path="url(#right-half)">
+        <circle cx="128" cy="128" r="82" fill="#5c2128" stroke="#f09259" stroke-width="4"/>
+        <!-- Clapperboard Icon -->
+        <rect x="138" y="110" width="52" height="36" rx="4" fill="#1c181a" stroke="#f5c678" stroke-width="2.5"/>
+        <polygon points="138,110 190,100 192,109 140,118" fill="#f5c678" stroke="#1c181a" stroke-width="1.5"/>
+        <line x1="146" y1="126" x2="182" y2="126" stroke="#f5c678" stroke-width="2"/>
+        <line x1="146" y1="135" x2="174" y2="135" stroke="#f5c678" stroke-width="2"/>
+      </g>
+      <!-- Center Lightning Divider & Overtime Clock -->
+      <line x1="128" y1="44" x2="128" y2="212" stroke="#f3c76b" stroke-width="4"/>
+      <circle cx="128" cy="128" r="22" fill="#24181e" stroke="#f3c76b" stroke-width="3.5"/>
+      <path d="M128 114 L128 128 L138 134" fill="none" stroke="#fff3cf" stroke-width="3" stroke-linecap="round"/>
+    
+</svg>

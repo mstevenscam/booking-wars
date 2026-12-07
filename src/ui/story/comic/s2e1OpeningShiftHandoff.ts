@@ -1,0 +1,102 @@
+import type { ComicScene } from './comicSchema';
+
+const IMG = '/assets/story/comic/s2-e1';
+const AUD = '/assets/audio/story/s2-e1';
+
+/** Stage 2 Encounter 1 — "The Opening Shift Handoff" pre-match comic. */
+export const S2_E1_OPENING_COMIC_SCENE: ComicScene = {
+  id: 's2-e1-opening-comic',
+  encounterId: 's2-e1-walkout-dawn',
+  kind: 'PRE',
+  title: 'The Opening Shift Handoff',
+  panels: [
+    {
+      id: 'p1-chute',
+      imageSrc: `${IMG}/panel-01-establishing-chute.jpg`,
+      alt: 'Return chute filling with camera kits at the Humber HAMS Booking Centre',
+      entrance: 'FADE',
+      camera: { fromScale: 1.0, toScale: 1.18, fromX: 0, toX: -2, fromY: 0, toY: -3 },
+    },
+    {
+      id: 'p2-counter',
+      imageSrc: `${IMG}/panel-02-counter-handoff.jpg`,
+      alt: 'Matt and the Senior Work-Study at the HAMS cage counter',
+      entrance: 'SLIDE',
+      camera: { fromScale: 1.14, toScale: 1.14, fromX: 5, toX: -5, fromY: 0, toY: 0 },
+    },
+    {
+      id: 'p3-senior',
+      imageSrc: `${IMG}/panel-03-senior-challenge.jpg`,
+      alt: 'Senior Work-Study issues a challenge',
+      entrance: 'SLAM',
+      emphasis: true,
+      camera: { fromScale: 1.05, toScale: 1.16, fromX: 3, toX: -3, fromY: 0, toY: -1 },
+    },
+    {
+      id: 'p4-matt',
+      imageSrc: `${IMG}/panel-04-matt-directive.jpg`,
+      alt: 'Matt gives the Rookie a directive',
+      entrance: 'PUSH',
+      emphasis: true,
+      camera: { fromScale: 1.0, toScale: 1.2, fromX: 2, toX: 3, fromY: 0, toY: -2 },
+    },
+  ],
+  beats: [
+    {
+      id: 'b1-narrator',
+      panelId: 'p1-chute',
+      kind: 'CAPTION',
+      speakerName: 'Narrator',
+      text: 'Morning rush at the Humber HAMS Booking Centre. Fourteen camera kits have just hit the return chute — and first-period class starts in twelve minutes.',
+      audioSrc: `${AUD}/s2-e1-narrator-01.mp3`,
+      holdMs: 6500,
+      motionMs: 9000,
+    },
+    {
+      id: 'b2-rookie',
+      panelId: 'p2-counter',
+      kind: 'REACTION',
+      speakerName: 'Rookie',
+      text: 'Rookie steps up to the intake chute...',
+      side: 'CENTER',
+      holdMs: 2800,
+      motionMs: 4000,
+    },
+    {
+      id: 'b3-senior',
+      panelId: 'p3-senior',
+      kind: 'BALLOON',
+      speakerId: 'senior-work-study',
+      speakerName: 'Senior Work-Study',
+      text: "Fourteen camera returns in the chute and class starts in twelve minutes. Let's see if you actually inspect batteries or just wave the scanner over plastic.",
+      audioSrc: `${AUD}/s2-e1-sws-01.mp3`,
+      side: 'RIGHT',
+      anchor: 'TOP_LEFT',
+      holdMs: 7500,
+      motionMs: 9000,
+    },
+    {
+      id: 'b4-matt',
+      panelId: 'p4-matt',
+      kind: 'BALLOON',
+      speakerId: 'matt-supervisor',
+      speakerName: 'Matt',
+      text: 'Verify every serial tag, Rookie. Speed without accuracy creates missing-kit tickets by noon.',
+      audioSrc: `${AUD}/s2-e1-matt-01.mp3`,
+      side: 'LEFT',
+      anchor: 'TOP_RIGHT',
+      holdMs: 5000,
+      motionMs: 8000,
+    },
+    {
+      id: 'b5-narrator-close',
+      panelId: 'p4-matt',
+      kind: 'CAPTION',
+      speakerName: 'Narrator',
+      text: 'Clipboards ready, scanners live. Check your shift roster — the Opening Shift Handoff begins now.',
+      audioSrc: `${AUD}/s2-e1-narrator-02.mp3`,
+      holdMs: 4500,
+      motionMs: 0,
+    },
+  ],
+};

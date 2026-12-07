@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="recruit-protagonist">
+  <defs>
+    <linearGradient id="bg-recruit-protagonist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d2d44"/>
+      <stop offset="100%" stop-color="#0f1826"/>
+    </linearGradient>
+    <radialGradient id="halo-recruit-protagonist" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#c5daf5" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0f1826" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-recruit-protagonist)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-recruit-protagonist)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#7aa2d4" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#c5daf5" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#7aa2d4" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#7aa2d4" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#7aa2d4" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#7aa2d4" opacity="0.65"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#2a415e" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#e8dcc2" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#e0b394" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 104 Q109 100 117 103" fill="none" stroke="#3a2b22" stroke-width="3" stroke-linecap="round"/>
+      <path d="M139 103 Q147 100 155 104" fill="none" stroke="#3a2b22" stroke-width="3" stroke-linecap="round"/>
+    
+    <path d="M119 141 Q128 143 137 141" fill="none" stroke="#7d4a3a" stroke-width="3" stroke-linecap="round"/>
+    
+    <path d="M90 102 C92 66 164 66 166 102 C152 84 106 84 90 102 Z" fill="#3a2b22" stroke="#1b1817" stroke-width="2.2"/>
+  
+      <!-- Rookie Lanyard & Badge -->
+      <path d="M110 170 L128 214 L146 170" fill="none" stroke="#d9a441" stroke-width="5"/>
+      <rect x="115" y="204" width="26" height="24" rx="4" fill="#f3ebd3" stroke="#1b1817" stroke-width="2"/>
+      <rect x="120" y="209" width="16" height="6" rx="2" fill="#2a415e"/>
+    
+</svg>

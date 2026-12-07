@@ -1,0 +1,56 @@
+{
+  "episode": "s2-e1",
+  "encounterId": "s2-e1-walkout-dawn",
+  "modelId": "eleven_multilingual_v2",
+  "outputFormat": "mp3_44100_128",
+  "clips": {
+    "s2-e1-narrator-01": {
+      "file": "s2-e1-narrator-01.mp3",
+      "speakerId": "narrator",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "voiceName": "George",
+      "text": "Morning rush at the Humber HAMS Booking Centre. Fourteen camera kits have just hit the return chute — and first-period class starts in twelve minutes.",
+      "characters": 150,
+      "bytes": 144656,
+      "durationMs": 9012,
+      "durationMethod": "mpeg-header",
+      "hash": "4a05fd10d8727c27683073fc671d9e85e4f840e6"
+    },
+    "s2-e1-sws-01": {
+      "file": "s2-e1-sws-01.mp3",
+      "speakerId": "senior-work-study",
+      "voiceId": "bIHbv24MWmeRgasZH58o",
+      "voiceName": "Will",
+      "text": "Fourteen camera returns in the chute and class starts in twelve minutes. Let's see if you actually inspect batteries or just wave the scanner over plastic.",
+      "characters": 155,
+      "bytes": 138387,
+      "durationMs": 8620,
+      "durationMethod": "mpeg-header",
+      "hash": "58e150beec2e4136bd7f8195fdd5ee278a78dcdb"
+    },
+    "s2-e1-matt-01": {
+      "file": "s2-e1-matt-01.mp3",
+      "speakerId": "matt-supervisor",
+      "voiceId": "iP95p4xoKVk53GoZ742B",
+      "voiceName": "Chris",
+      "text": "Verify every serial tag, Rookie. Speed without accuracy creates missing-kit tickets by noon.",
+      "characters": 92,
+      "bytes": 92412,
+      "durationMs": 5747,
+      "durationMethod": "mpeg-header",
+      "hash": "abaa2a2a3f2d841aca254f36a9b14f89500d8d4a"
+    },
+    "s2-e1-narrator-02": {
+      "file": "s2-e1-narrator-02.mp3",
+      "speakerId": "narrator",
+      "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+      "voiceName": "George",
+      "text": "Clipboards ready, scanners live. Check your shift roster — the Opening Shift Handoff begins now.",
+      "characters": 96,
+      "bytes": 106622,
+      "durationMs": 6635,
+      "durationMethod": "mpeg-header",
+      "hash": "783ed3ad455543ec27825a2a41880007cc9cb0d4"
+    }
+  }
+}

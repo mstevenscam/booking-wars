@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="security-guard">
+  <defs>
+    <linearGradient id="bg-security-guard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#24303d"/>
+      <stop offset="100%" stop-color="#0f161e"/>
+    </linearGradient>
+    <radialGradient id="halo-security-guard" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#b7d4fa" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0f161e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-security-guard)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-security-guard)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#d9a441" stroke-width="4.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#b7d4fa" stroke-width="1" opacity="0.45"/>
+  
+    <path d="M104 20 L114 34 L128 22 L142 34 L152 20 L147 40 L109 40 Z" fill="#f3c76b" stroke="#5a3b08" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="128" cy="18" r="3" fill="#fff0b8"/>
+    <path d="M22 44 L22 22 L44 22 M234 44 L234 22 L212 22 M22 212 L22 234 L44 234 M234 212 L234 234 L212 234" fill="none" stroke="#d9a441" stroke-width="3" stroke-linecap="round"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#1f2b38" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#7ba4d9" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#d9a484" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#d9a484" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#d9a484" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#d9a484" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 102 L117 106" stroke="#2a2a2e" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M155 102 L139 106" stroke="#2a2a2e" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M114 134 Q128 130 142 134" fill="none" stroke="#2a2a2e" stroke-width="4" stroke-linecap="round"/>
+    <path d="M117 141 L139 141" stroke="#6f4338" stroke-width="3.2" stroke-linecap="round"/>
+    
+    
+  
+      <!-- Security Peaked Cap -->
+      <path d="M86 93 L94 60 L162 60 L170 93 Z" fill="#19232e" stroke="#111" stroke-width="2.5"/>
+      <path d="M84 92 Q128 102 172 92 L166 101 Q128 109 90 101 Z" fill="#0d1117" stroke="#111" stroke-width="2"/>
+      <polygon points="128,67 135,74 132,84 124,84 121,74" fill="#d9a441" stroke="#5a3b08" stroke-width="1.5"/>
+      <!-- Chest Shield Badge + Keyring -->
+      <polygon points="154,186 168,186 166,204 161,210 156,204" fill="#d9a441" stroke="#1b1817" stroke-width="1.8"/>
+      <circle cx="88" cy="204" r="10" fill="none" stroke="#c8d2dc" stroke-width="3"/>
+      <rect x="85" y="212" width="6" height="14" rx="2" fill="#c8d2dc"/>
+    
+</svg>

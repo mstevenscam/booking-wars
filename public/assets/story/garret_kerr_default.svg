@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="garret-kerr">
+  <defs>
+    <linearGradient id="bg-garret-kerr" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#242b33"/>
+      <stop offset="100%" stop-color="#0f1217"/>
+    </linearGradient>
+    <radialGradient id="halo-garret-kerr" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#b2ebfc" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0f1217" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-garret-kerr)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-garret-kerr)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#d9a441" stroke-width="4.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#b2ebfc" stroke-width="1" opacity="0.45"/>
+  
+    <path d="M104 20 L114 34 L128 22 L142 34 L152 20 L147 40 L109 40 Z" fill="#f3c76b" stroke="#5a3b08" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="128" cy="18" r="3" fill="#fff0b8"/>
+    <path d="M22 44 L22 22 L44 22 M234 44 L234 22 L212 22 M22 212 L22 234 L44 234 M234 212 L234 234 L212 234" fill="none" stroke="#d9a441" stroke-width="3" stroke-linecap="round"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#1f242c" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#434c5c" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#e0b394" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#e0b394" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 102 L117 106" stroke="#2c2521" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M155 102 L139 106" stroke="#2c2521" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M106 135 C106 156 150 156 150 135 C144 146 112 146 106 135 Z" fill="#2c2521"/>
+    <path d="M116 144 Q128 138 140 144" fill="none" stroke="#6f4338" stroke-width="3.2" stroke-linecap="round"/>
+    
+    <path d="M90 98 C92 66 164 66 166 98 C150 82 106 82 90 98 Z" fill="#2c2521" stroke="#1b1817" stroke-width="2"/>
+  
+      <!-- Studio Headphones -->
+      <path d="M84 114 C84 62 172 62 172 114" fill="none" stroke="#9aa5b5" stroke-width="6" stroke-linecap="round"/>
+      <rect x="77" y="102" width="14" height="30" rx="6" fill="#2c3440" stroke="#d9a441" stroke-width="2"/>
+      <rect x="165" y="102" width="14" height="30" rx="6" fill="#2c3440" stroke="#d9a441" stroke-width="2"/>
+      <!-- Condenser Mic Emblem -->
+      <rect x="172" y="182" width="14" height="24" rx="7" fill="#b8c4d4" stroke="#1b1817" stroke-width="2"/>
+      <rect x="176" y="206" width="6" height="16" fill="#5e6878"/>
+    
+</svg>

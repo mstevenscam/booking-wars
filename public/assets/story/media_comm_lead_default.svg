@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="media-comm-lead">
+  <defs>
+    <linearGradient id="bg-media-comm-lead" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1a365d"/>
+      <stop offset="100%" stop-color="#0b192e"/>
+    </linearGradient>
+    <radialGradient id="halo-media-comm-lead" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#b8e0ff" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0b192e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-media-comm-lead)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-media-comm-lead)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#5aa9e6" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#b8e0ff" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#5aa9e6" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#5aa9e6" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#5aa9e6" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#5aa9e6" opacity="0.65"/>
+  
+      
+    <path d="M88 94 C86 118 88 136 96 146 L160 146 C168 136 170 118 168 94 Z" fill="#1e1b18"/>
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#254f85" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#e8eff7" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#d9ac90" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#d9ac90" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#d9ac90" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#d9ac90" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 106 Q109 100 117 103" fill="none" stroke="#1e1b18" stroke-width="3.2" stroke-linecap="round"/>
+      <path d="M155 106 Q147 100 139 103" fill="none" stroke="#1e1b18" stroke-width="3.2" stroke-linecap="round"/>
+    
+    <ellipse cx="128" cy="142" rx="7" ry="5" fill="#5e2b24" stroke="#7d4a3a" stroke-width="2"/>
+    
+    <path d="M90 100 C92 64 164 64 166 100 C150 82 108 82 90 100 Z" fill="#1e1b18" stroke="#111" stroke-width="2"/>
+  
+      <!-- Studio Camera Crest -->
+      <rect x="160" y="184" width="34" height="24" rx="4" fill="#162233" stroke="#5aa9e6" stroke-width="2"/>
+      <circle cx="177" cy="196" r="7" fill="#7fc8f8" stroke="#ffffff" stroke-width="1.8"/>
+    
+</svg>

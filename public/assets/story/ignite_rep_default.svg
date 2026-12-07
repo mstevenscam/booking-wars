@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="ignite-rep">
+  <defs>
+    <linearGradient id="bg-ignite-rep" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4c2459"/>
+      <stop offset="100%" stop-color="#1f0e28"/>
+    </linearGradient>
+    <radialGradient id="halo-ignite-rep" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#ffd1a8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1f0e28" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-ignite-rep)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-ignite-rep)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#ff8a3d" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#ffd1a8" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#ff8a3d" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#ff8a3d" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#ff8a3d" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#ff8a3d" opacity="0.65"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#e36426" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#ffffff" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#c88c66" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#c88c66" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#c88c66" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#c88c66" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 104 Q109 100 117 103" fill="none" stroke="#1e1b24" stroke-width="3" stroke-linecap="round"/>
+      <path d="M139 103 Q147 100 155 104" fill="none" stroke="#1e1b24" stroke-width="3" stroke-linecap="round"/>
+    
+    <path d="M116 138 Q128 149 140 138" fill="none" stroke="#7d4a3a" stroke-width="3.2" stroke-linecap="round"/>
+    
+    <path d="M92 98 C92 70 164 70 164 98 Z" fill="#1e1b24"/>
+  
+      <!-- Promo Snapback Cap -->
+      <path d="M88 94 C90 60 166 60 168 94 Z" fill="#ff7b29" stroke="#1b1817" stroke-width="2.5"/>
+      <path d="M86 92 L178 96 L172 103 L86 97 Z" fill="#2d1738" stroke="#1b1817" stroke-width="2"/>
+      <circle cx="128" cy="78" r="8" fill="#ffd966"/>
+      <!-- Lanyard & Claw Plush Icon -->
+      <circle cx="174" cy="196" r="16" fill="#ff9fd6" stroke="#1b1817" stroke-width="2"/>
+      <circle cx="169" cy="193" r="2.3" fill="#1b1817"/>
+      <circle cx="179" cy="193" r="2.3" fill="#1b1817"/>
+      <path d="M174 170 L174 180 M168 176 L174 180 L180 176" fill="none" stroke="#ffd966" stroke-width="2.5"/>
+    
+</svg>

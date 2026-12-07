@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="parking-enforcement">
+  <defs>
+    <linearGradient id="bg-parking-enforcement" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2b3822"/>
+      <stop offset="100%" stop-color="#12180e"/>
+    </linearGradient>
+    <radialGradient id="halo-parking-enforcement" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#e5f5a6" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#12180e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-parking-enforcement)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-parking-enforcement)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#b8e041" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#e5f5a6" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#b8e041" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#b8e041" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#b8e041" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#b8e041" opacity="0.65"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#a8cf38" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#252d38" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#ddb092" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#ddb092" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#ddb092" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#ddb092" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 102 L117 106" stroke="#302822" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M155 102 L139 106" stroke="#302822" stroke-width="3.6" stroke-linecap="round"/>
+    
+    <path d="M117 141 L139 141" stroke="#6f4338" stroke-width="3.2" stroke-linecap="round"/>
+    
+    
+  
+      <!-- High-Vis Stripes -->
+      <rect x="86" y="182" width="12" height="48" fill="#e6f57a" opacity="0.8"/>
+      <rect x="158" y="182" width="12" height="48" fill="#e6f57a" opacity="0.8"/>
+      <!-- Visor Cap -->
+      <path d="M88 92 L98 64 L158 64 L168 92 Z" fill="#202a36" stroke="#111" stroke-width="2"/>
+      <path d="M86 92 L172 95 L168 103 L86 98 Z" fill="#11161d"/>
+      <!-- Citation Pad -->
+      <rect x="162" y="180" width="30" height="40" rx="3" fill="#ffffff" stroke="#1b1817" stroke-width="2"/>
+      <rect x="162" y="180" width="30" height="8" fill="#d94040"/>
+      <line x1="168" y1="196" x2="186" y2="196" stroke="#333" stroke-width="2"/>
+      <line x1="168" y1="204" x2="186" y2="204" stroke="#333" stroke-width="2"/>
+    
+</svg>

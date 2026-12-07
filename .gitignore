@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.playwright-cli/
+.env*
+!.env.example
+# Local secrets written by `elevenlabs onboard`
+/.env
+# Oversized local Antigravity state file (134 MB, exceeds GitHub 100 MB limit)
+.antigravity/abdfacad-06d5-461a-9cab-5050a7461bb5.pbtxt

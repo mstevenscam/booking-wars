@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="senior-work-study">
+  <defs>
+    <linearGradient id="bg-senior-work-study" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2a3444"/>
+      <stop offset="100%" stop-color="#141923"/>
+    </linearGradient>
+    <radialGradient id="halo-senior-work-study" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#cfd9eb" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#141923" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-senior-work-study)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-senior-work-study)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#8da2c4" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#cfd9eb" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#8da2c4" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#8da2c4" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#8da2c4" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#8da2c4" opacity="0.65"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#374151" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#4b5563" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#dfb498" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#dfb498" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#dfb498" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#dfb498" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 104 L118 104" stroke="#221c18" stroke-width="3.8" stroke-linecap="round"/>
+      <path d="M138 104 L155 104" stroke="#221c18" stroke-width="3.8" stroke-linecap="round"/>
+    
+    <path d="M117 141 L139 141" stroke="#6f4338" stroke-width="3.2" stroke-linecap="round"/>
+    
+    <path d="M88 106 C86 68 170 68 168 106 C152 88 104 88 88 106 Z" fill="#221c18" stroke="#1b1817" stroke-width="2.2"/>
+  
+      <!-- Dark tired under-eye lines -->
+      <path d="M103 121 Q110 124 117 121" fill="none" stroke="#8a6354" stroke-width="1.8"/>
+      <path d="M139 121 Q146 124 153 121" fill="none" stroke="#8a6354" stroke-width="1.8"/>
+      <!-- Barcode Scanner Silhouette -->
+      <path d="M168 190 L192 184 L196 196 L180 202 L176 226 L168 226 Z" fill="#18202c" stroke="#9aaec9" stroke-width="2"/>
+      <line x1="194" y1="190" x2="206" y2="190" stroke="#ef4444" stroke-width="2.5"/>
+    
+</svg>

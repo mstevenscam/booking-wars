@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="film-prod-lead">
+  <defs>
+    <linearGradient id="bg-film-prod-lead" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4a2024"/>
+      <stop offset="100%" stop-color="#1f0b0e"/>
+    </linearGradient>
+    <radialGradient id="halo-film-prod-lead" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#f9c5b4" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1f0b0e" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="256" height="256" rx="22" fill="url(#bg-film-prod-lead)"/>
+  <circle cx="128" cy="116" r="96" fill="url(#halo-film-prod-lead)"/>
+  <rect x="10" y="10" width="236" height="236" rx="16" fill="none" stroke="#e07a5f" stroke-width="2.5" opacity="0.9"/>
+  <rect x="17" y="17" width="222" height="222" rx="12" fill="none" stroke="#f9c5b4" stroke-width="1" opacity="0.45"/>
+  
+    <circle cx="26" cy="26" r="3" fill="#e07a5f" opacity="0.65"/>
+    <circle cx="230" cy="26" r="3" fill="#e07a5f" opacity="0.65"/>
+    <circle cx="26" cy="230" r="3" fill="#e07a5f" opacity="0.65"/>
+    <circle cx="230" cy="230" r="3" fill="#e07a5f" opacity="0.65"/>
+  
+      
+    
+    <!-- Shoulders -->
+    <path d="M58 232 C62 184 88 168 128 168 C168 168 194 184 198 232 Z" fill="#692a2e" stroke="#1b1817" stroke-width="2.6"/>
+    <path d="M108 168 L128 192 L148 168" fill="#d8cbb8" stroke="#1b1817" stroke-width="2"/>
+    <!-- Neck -->
+    <rect x="115" y="148" width="26" height="26" rx="8" fill="#cfa082" stroke="#1b1817" stroke-width="2"/>
+    <!-- Ears -->
+    <circle cx="91" cy="118" r="8" fill="#cfa082" stroke="#1b1817" stroke-width="2"/>
+    <circle cx="165" cy="118" r="8" fill="#cfa082" stroke="#1b1817" stroke-width="2"/>
+    <!-- Head -->
+    <path d="M92 98 C92 70 164 70 164 98 L163 125 C163 145 147 158 128 158 C109 158 93 145 93 125 Z" fill="#cfa082" stroke="#1b1817" stroke-width="2.5"/>
+    <!-- Eyes & Nose -->
+    <circle cx="110" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="146" cy="114" r="4" fill="#1e1b1a"/>
+    <circle cx="111.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <circle cx="147.5" cy="112.5" r="1.3" fill="#ffffff"/>
+    <path d="M128 114 L124 129 L131 130" fill="none" stroke="#9e6d56" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    
+      <path d="M101 102 L117 106" stroke="#422c1d" stroke-width="3.6" stroke-linecap="round"/>
+      <path d="M155 102 L139 106" stroke="#422c1d" stroke-width="3.6" stroke-linecap="round"/>
+    <path d="M116 149 L140 149 L135 156 L121 156 Z" fill="#422c1d"/>
+    <ellipse cx="128" cy="142" rx="7" ry="5" fill="#5e2b24" stroke="#7d4a3a" stroke-width="2"/>
+    
+    <path d="M90 98 C90 64 166 64 166 98 C150 84 106 84 90 98 Z" fill="#422c1d" stroke="#1b1817" stroke-width="2"/>
+  
+      <!-- Gaffer Tape Roll & Slate -->
+      <circle cx="78" cy="198" r="14" fill="#2b2b2b" stroke="#e07a5f" stroke-width="4"/>
+      <circle cx="78" cy="198" r="6" fill="#4a2024"/>
+      <rect x="162" y="182" width="32" height="26" rx="3" fill="#1d1d1f" stroke="#f2cc8f" stroke-width="2"/>
+      <line x1="162" y1="190" x2="194" y2="190" stroke="#f2cc8f" stroke-width="3"/>
+    
+</svg>
