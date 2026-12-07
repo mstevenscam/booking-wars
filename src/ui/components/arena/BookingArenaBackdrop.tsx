@@ -12,6 +12,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { resolvePublicAssetUrl } from '../../utils/publicAssetUrl';
 
 export const ARENA_BACKGROUND_URL = '/assets/menu/backgrounds/arena_background.jpg';
 export const ARENA_LOGO_URL = '/assets/menu/layers/booking_wars_logo.png';
@@ -143,7 +144,7 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
       >
         {/* LAYER 1: Approved Gothic Booking Arena Background (byte-for-byte unaltered) */}
         <img
-          src={backgroundUrl}
+          src={resolvePublicAssetUrl(backgroundUrl)}
           alt=""
           decoding="async"
           draggable={false}
@@ -249,7 +250,7 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
         >
           {showLogo && logoUrl && (
             <img
-              src={logoUrl}
+              src={resolvePublicAssetUrl(logoUrl)}
               alt="Booking Centre Wars — The Battle for the Booking Centre"
               decoding="async"
               draggable={false}

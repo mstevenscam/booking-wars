@@ -7,6 +7,7 @@ import {
   STORY_UX2_STAGE_MAP_NODES,
   isUx2IllustratedCampaign,
 } from '../storyUx2Assets';
+import { resolvePublicAssetUrl } from '../../utils/publicAssetUrl';
 
 export interface SemesterJourneyMapProps {
   campaign: CampaignDefinition;
@@ -85,7 +86,7 @@ export const SemesterJourneyMap: React.FC<SemesterJourneyMapProps> = ({
       {/* Desktop / Tablet Interactive Isometric Diorama Canvas (strict 16:9 aspect preservation) */}
       <div className="hidden sm:block relative rounded-xl overflow-hidden border border-[#d4af37]/30 bg-[#080c14] aspect-[16/9] w-full max-w-[820px] mx-auto">
         <img
-          src={STORY_UX2_ENVIRONMENTS.semesterJourneyMap}
+          src={resolvePublicAssetUrl(STORY_UX2_ENVIRONMENTS.semesterJourneyMap)}
           alt="Connected eight-stage cutaway map of the Booking Centre, studios, loading dock, and screening hall"
           className="w-full h-full object-fill select-none pointer-events-none"
         />

@@ -11,6 +11,8 @@
  * - Graceful caption-only fallback when Audio playback is unsupported or a clip is missing
  */
 
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
+
 export type NarrationStatus =
   | 'idle'
   | 'speaking'
@@ -79,7 +81,7 @@ export class TutorialNarrationController {
       this.createAudioFn = options.createAudio;
     } else if (typeof Audio === 'function') {
       this.createAudioFn = (src: string) => {
-        const audio = new Audio(src) as unknown as AudioElementLike;
+        const audio = new Audio(resolvePublicAssetUrl(src)) as unknown as AudioElementLike;
         audio.preload = 'auto';
         return audio;
       };

@@ -10,6 +10,7 @@
  * - Safe failure caching so missing/corrupt assets fall back cleanly to Version 1 synth
  */
 
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { SfxPlaybackSpec } from './sfxRegistry';
 
 export interface LibraryPlayerDependencies {
@@ -86,7 +87,7 @@ export class SfxLibraryPlayer {
       return null;
     }
     try {
-      const res = await fetch(url);
+      const res = await fetch(resolvePublicAssetUrl(url));
       if (!res.ok) return null;
       return await res.arrayBuffer();
     } catch {

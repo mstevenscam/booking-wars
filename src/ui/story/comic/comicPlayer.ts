@@ -80,10 +80,12 @@ function defaultClock(): ComicClock {
   };
 }
 
+import { resolvePublicAssetUrl } from '../../utils/publicAssetUrl';
+
 function defaultCreateAudio(): ((src: string) => ComicAudioLike) | null {
   const A = (globalThis as { Audio?: new (src?: string) => unknown }).Audio;
   if (typeof A !== 'function') return null;
-  return (src: string) => new A(src) as ComicAudioLike;
+  return (src: string) => new A(resolvePublicAssetUrl(src)) as ComicAudioLike;
 }
 
 export class ComicPlayer {

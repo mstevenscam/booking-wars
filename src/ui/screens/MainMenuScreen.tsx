@@ -26,6 +26,7 @@ import { savedDeckService, SavedDeck, createDefaultStarterDeck } from '../archiv
 import { buildRandomLegalPlayerDeck } from '../archive/aiDeckBuilder';
 import { cardBridge } from '../archive/cardBridge';
 import { BookingArenaBackdrop, ARENA_LOGO_URL } from '../components/arena/BookingArenaBackdrop';
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { ArenaCommandMenu } from '../components/arena/ArenaCommandMenu';
 import { HowToPlayModal } from '../components/arena/HowToPlayModal';
 import { GuidedTutorialOverlay } from '../components/arena/GuidedTutorialOverlay';
@@ -391,7 +392,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       {/* Unified Centred Logo + Arena Command Station (above lighting) */}
       <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-4 py-3">
         <ArenaCommandMenu
-          logoUrl={ARENA_LOGO_URL}
+          logoUrl={resolvePublicAssetUrl(ARENA_LOGO_URL)}
           onPlay={() => setIsLaunchModalOpen(true)}
           onOpenStoryMode={onOpenStoryMode ?? (() => onNavigate('STORY_MODE'))}
           onOpenDeckBuilder={() => onNavigate('DECK_BUILDER')}

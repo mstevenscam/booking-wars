@@ -11,6 +11,7 @@ import type { MusicTrackId } from '../audio/audioManager';
 import type { SfxEventId } from '../audio/sfxRegistry';
 import { SFX_EVENT_DEFAULTS } from '../audio/sfxRegistry';
 import { resolveCardArtwork } from '../archive/cardArtworkRegistry';
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import type { StoryCharacter } from './schema';
 
 export interface ResolvedPortrait {
@@ -73,7 +74,7 @@ export function resolveCharacterPortrait(
   const expressionSrc = character.portraits?.[expression];
   if (expressionSrc && expressionSrc.trim().length > 0) {
     return {
-      src: expressionSrc,
+      src: resolvePublicAssetUrl(expressionSrc),
       fallbackGradient,
       monogram,
       sourceTier: expression === 'default' ? 'PORTRAIT_DEFAULT' : 'PORTRAIT_EXPRESSION',
@@ -83,7 +84,7 @@ export function resolveCharacterPortrait(
   const defaultSrc = character.portraits?.default;
   if (defaultSrc && defaultSrc.trim().length > 0) {
     return {
-      src: defaultSrc,
+      src: resolvePublicAssetUrl(defaultSrc),
       fallbackGradient,
       monogram,
       sourceTier: 'PORTRAIT_DEFAULT',
@@ -117,7 +118,7 @@ export function resolveStageBackdrop(
   const fallbackGradient = THEME_BACKDROP_GRADIENTS[theme] || THEME_BACKDROP_GRADIENTS.RENTAL_CENTRE;
   if (backdropPath && backdropPath.trim().length > 0) {
     return {
-      src: backdropPath,
+      src: resolvePublicAssetUrl(backdropPath),
       fallbackGradient,
       sourceTier: 'CUSTOM_BACKDROP',
     };

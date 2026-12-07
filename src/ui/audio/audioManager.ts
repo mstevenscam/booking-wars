@@ -14,6 +14,7 @@
  */
 
 import { VisualGameState, VisualScreenType } from '../types';
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { BookingWarsSettings, DEFAULT_SETTINGS } from '../settingsService';
 import {
   AttackSfxPhase,
@@ -126,7 +127,7 @@ export class AudioManager {
         deps.createAudioElement ??
         ((src: string) => {
           if (typeof Audio === 'undefined') return null;
-          const el = new Audio(src);
+          const el = new Audio(resolvePublicAssetUrl(src));
           el.preload = 'auto';
           return el;
         }),

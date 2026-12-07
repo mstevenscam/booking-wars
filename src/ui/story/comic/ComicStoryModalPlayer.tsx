@@ -4,6 +4,7 @@ import { ComicPlayer, ComicSnapshot, ComicAudioLike } from './comicPlayer';
 import type { ComicScene } from './comicSchema';
 import { settingsService, BookingWarsSettings } from '../../settingsService';
 import { audioManager } from '../../audio/audioManager';
+import { resolvePublicAssetUrl } from '../../utils/publicAssetUrl';
 
 export interface ComicStoryModalPlayerProps {
   scene: ComicScene;
@@ -126,7 +127,7 @@ export const ComicStoryModalPlayer: React.FC<ComicStoryModalPlayerProps> = (prop
             <div className={snap.staticMotion ? 'absolute inset-0' : 'absolute inset-0 comic-breathe'}>
               {panel.imageSrc ? (
                 <img
-                  src={panel.imageSrc}
+                  src={resolvePublicAssetUrl(panel.imageSrc)}
                   alt={panel.alt}
                   draggable={false}
                   className={`w-full h-full object-cover select-none${
@@ -166,7 +167,7 @@ export const ComicStoryModalPlayer: React.FC<ComicStoryModalPlayerProps> = (prop
           >
             <div className={snap.staticMotion ? 'w-full h-full' : 'w-full h-full comic-inset-breathe'}>
               <img
-                src={panel.characterInset.src}
+                src={resolvePublicAssetUrl(panel.characterInset.src)}
                 alt={panel.characterInset.alt}
                 draggable={false}
                 className="w-full h-full object-cover select-none"

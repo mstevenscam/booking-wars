@@ -60,16 +60,18 @@ export const OFFICIAL_CARD_ARTWORK: Record<string, string> = {
  * 2. Official registered image file in /assets/cards/official-set-1/.
  * 3. Returns null (which activates the procedural high-fidelity illustration generator).
  */
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
+
 export function resolveCardArtwork(
   cardIdOrTemplateId: string,
   existingImageUrl?: string
 ): string | null {
   if (existingImageUrl && existingImageUrl.trim().length > 0) {
-    return existingImageUrl;
+    return resolvePublicAssetUrl(existingImageUrl);
   }
   const cleanId = (cardIdOrTemplateId || '').toLowerCase().trim();
   if (OFFICIAL_CARD_ARTWORK[cleanId]) {
-    return OFFICIAL_CARD_ARTWORK[cleanId];
+    return resolvePublicAssetUrl(OFFICIAL_CARD_ARTWORK[cleanId]);
   }
   return null;
 }

@@ -11,6 +11,7 @@ import {
   resolveStoryUx2Portrait,
 } from '../storyUx2Assets';
 import { StoryPortraitImg } from './StoryPortraitImg';
+import { resolvePublicAssetUrl } from '../../utils/publicAssetUrl';
 
 export interface BookingCentreHeroBannerProps {
   campaign: CampaignDefinition;
@@ -77,7 +78,7 @@ export const BookingCentreHeroBanner: React.FC<BookingCentreHeroBannerProps> = (
       {isIllustrated && (
         <>
           <img
-            src={STORY_UX2_ENVIRONMENTS.bookingCentreHero}
+            src={resolvePublicAssetUrl(STORY_UX2_ENVIRONMENTS.bookingCentreHero)}
             alt="The HAMS Booking Centre desk illuminated by warm amber lamps and dual monitors"
             className="absolute inset-0 w-full h-full object-cover object-[center_45%] pointer-events-none select-none"
           />

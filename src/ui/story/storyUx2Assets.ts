@@ -13,6 +13,7 @@ import type { StoryCharacter, StoryEncounter } from './schema';
 import type { ResolvedPortrait } from './storyAssetResolver';
 import { resolveCharacterPortrait } from './storyAssetResolver';
 import type { CampaignProgressEvaluation } from './storyProgression';
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 
 export const STORY_UX2_CAMPAIGN_ID = 'fall-of-the-booking-centre';
 
@@ -144,7 +145,7 @@ export function resolveStoryUx2Portrait(
   }
   return {
     ...base,
-    src: ux2Src,
+    src: resolvePublicAssetUrl(ux2Src),
   };
 }
 
@@ -207,14 +208,14 @@ export function resolveEncounterFeatureArt(
   }
   if (encounter.id === 's7-e3-boss-auditor') {
     return {
-      src: STORY_UX2_ENVIRONMENTS.bossEncounterEva,
+      src: resolvePublicAssetUrl(STORY_UX2_ENVIRONMENTS.bossEncounterEva),
       alt: 'Eva surrounded by phones, clipboards, and Shorts Screening stage lights',
       variant: 'EVA_BOSS',
     };
   }
   if (encounter.id === 's1-e1-unusual-welcome') {
     return {
-      src: STORY_UX2_ENVIRONMENTS.encounterEquipmentEmergencyArt,
+      src: resolvePublicAssetUrl(STORY_UX2_ENVIRONMENTS.encounterEquipmentEmergencyArt),
       alt: 'First-Year Student hurrying to the Booking Centre counter with unsigned paperwork',
       variant: 'EQUIPMENT_EMERGENCY',
     };
