@@ -219,7 +219,7 @@ test('AudioManager.setVoiceDucking is reference counted and never underflows', (
 test('settings: new fields default, clamp, and preserve existing fields', () => {
   assert.equal(DEFAULT_SETTINGS.storyVoiceVolume, 0.9);
   assert.equal(DEFAULT_SETTINGS.storyCaptions, true);
-  assert.equal(DEFAULT_SETTINGS.combatSpeed, 'fast');
+  assert.equal(DEFAULT_SETTINGS.combatSpeed, 'slow');
   const s = settingsService.updateSettings({ storyVoiceVolume: 7, storyCaptions: false });
   assert.equal(s.storyVoiceVolume, 1);
   assert.equal(s.storyCaptions, false);

@@ -37,7 +37,7 @@ export const DEFAULT_SETTINGS: BookingWarsSettings = {
   musicVolume: 0.45,
   sfxVolume: 0.65,
   screenShake: true,
-  combatSpeed: 'fast',
+  combatSpeed: 'slow',
   handoffCurtain: true,
   foilShimmer: 'vibrant',
   storyVoiceVolume: 0.9,

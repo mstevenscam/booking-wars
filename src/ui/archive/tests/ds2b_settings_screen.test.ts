@@ -80,7 +80,7 @@ test('settingsService preserves all 6 keys, defaults, updates, and subscription 
     assert.equal(typeof DEFAULT_SETTINGS.ambientAudio, 'boolean');
     assert.equal(typeof DEFAULT_SETTINGS.screenShake, 'boolean');
     assert.equal(typeof DEFAULT_SETTINGS.handoffCurtain, 'boolean');
-    assert.ok(['normal', 'fast', 'instant'].includes(DEFAULT_SETTINGS.combatSpeed));
+    assert.ok(['extra_slow', 'slow', 'normal', 'fast', 'instant'].includes(DEFAULT_SETTINGS.combatSpeed));
     assert.ok(['subtle', 'vibrant', 'off'].includes(DEFAULT_SETTINGS.foilShimmer));
 
     // Update settings and verify SettingsScreen reflects updated state
