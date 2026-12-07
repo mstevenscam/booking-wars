@@ -61,6 +61,7 @@ export const OFFICIAL_CARD_ARTWORK: Record<string, string> = {
  * 3. Returns null (which activates the procedural high-fidelity illustration generator).
  */
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
+import { resolvePermanentImportedArtworkByCardId } from '../permanentImportedPack';
 
 export function resolveCardArtwork(
   cardIdOrTemplateId: string,
@@ -72,6 +73,10 @@ export function resolveCardArtwork(
   const cleanId = (cardIdOrTemplateId || '').toLowerCase().trim();
   if (OFFICIAL_CARD_ARTWORK[cleanId]) {
     return resolvePublicAssetUrl(OFFICIAL_CARD_ARTWORK[cleanId]);
+  }
+  const permanentUrl = resolvePermanentImportedArtworkByCardId(cardIdOrTemplateId, 'FRONT');
+  if (permanentUrl) {
+    return permanentUrl;
   }
   return null;
 }

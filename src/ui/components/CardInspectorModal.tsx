@@ -31,6 +31,7 @@ import {
 import { GameViewCard, CardArtworkPositioning } from '../types';
 import { CardView, getDepartmentColor, getDepartmentDisplayName, getCardTypeDisplayName } from './CardView';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
+import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
 import { getRarityDisplayName } from '../archive/cardAccessors';
 import { ArtworkPositionEditorModal } from '../archive/ArtworkPositionEditorModal';
 import { archiveStorage } from '../archive/storage';
@@ -176,6 +177,8 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
 
   const card = currentCard;
   const isImported = !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
+  const isPermanentImported =
+    PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) || PERMANENT_IMPORTED_CARD_IDS.has(card.id);
 
   const isCharacter = card.cardType === 'CHARACTER';
   const isIncident = card.cardType === 'INCIDENT';
@@ -405,7 +408,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                   <span>Adjust Framing</span>
                 </button>
               )}
-              {!readOnly && onDeleteCard && isImported && (
+              {!readOnly && onDeleteCard && isImported && !isPermanentImported && (
                 <button
                   type="button"
                   onClick={() => onDeleteCard(card)}

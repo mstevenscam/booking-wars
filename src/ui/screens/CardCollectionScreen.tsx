@@ -27,6 +27,7 @@ import { CollectionRemovalPasswordModal } from '../components/CollectionRemovalP
 import { verifyArchiveAccessCode } from '../components/ArchivePasswordGate';
 import { cardBridge, CardBridge, BridgeDiagnostics } from '../archive/cardBridge';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
+import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
 import { normalizeCardRarity, isUniqueCard, isSupervisorCard } from '../archive/cardAccessors';
 import { archiveStorage, ArchiveStorage } from '../archive/storage';
 import { ensureExistingPlaceholderLoreMigrated } from '../archive/defaultLorePhrases';
@@ -346,7 +347,12 @@ export async function executePasswordProtectedCollectionRemoval({
   bridge = cardBridge,
   releaseLeasedArtwork,
 }: PasswordProtectedRemovalParams): Promise<PasswordProtectedRemovalResult> {
-  if (BUILT_IN_CARD_IDS.has(card.templateId) || BUILT_IN_CARD_IDS.has(card.id)) {
+  if (
+    BUILT_IN_CARD_IDS.has(card.templateId) ||
+    BUILT_IN_CARD_IDS.has(card.id) ||
+    PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) ||
+    PERMANENT_IMPORTED_CARD_IDS.has(card.id)
+  ) {
     return { authorized: false, deleted: false, releasedArchiveId: null };
   }
 
@@ -410,8 +416,13 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
    * Always opens the single-operation password-protected confirmation modal.
    */
   const handleDeleteCard = (cardToDelete: GameViewCard) => {
-    // Built-in official cards cannot be removed
-    if (BUILT_IN_CARD_IDS.has(cardToDelete.templateId) || BUILT_IN_CARD_IDS.has(cardToDelete.id)) {
+    // Built-in official and permanent imported cards cannot be removed
+    if (
+      BUILT_IN_CARD_IDS.has(cardToDelete.templateId) ||
+      BUILT_IN_CARD_IDS.has(cardToDelete.id) ||
+      PERMANENT_IMPORTED_CARD_IDS.has(cardToDelete.templateId) ||
+      PERMANENT_IMPORTED_CARD_IDS.has(cardToDelete.id)
+    ) {
       return;
     }
     setPendingRemovalCard(cardToDelete);
@@ -740,6 +751,8 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
               {filteredCards.map((card) => {
                 const isImported =
                   !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
+                const isPermanentImported =
+                  PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) || PERMANENT_IMPORTED_CARD_IDS.has(card.id);
                 return (
                   <div key={card.id} className="flex flex-col items-center">
                     <CardView
@@ -762,7 +775,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
                       >
                         Inspect Lore &amp; Stats
                       </button>
-                      {isImported && (
+                      {isImported && !isPermanentImported && (
                         <button
                           type="button"
                           onClick={(e) => {

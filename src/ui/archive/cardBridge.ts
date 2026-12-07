@@ -37,6 +37,12 @@ import {
 import { CardDefinition, CardType as EngineCardType } from '../../engine/state';
 import { CANONICAL_ABILITY_CATALOG, AbilityDefinition } from '../../engine/abilities';
 import { resolveCardArtwork } from './cardArtworkRegistry';
+import {
+  PERMANENT_IMPORTED_ARCHIVE_IDS,
+  PERMANENT_IMPORTED_CARDS,
+  getPermanentImportedCardById,
+  resolvePermanentImportedArtwork,
+} from '../permanentImportedPack';
 
 export interface BridgeDiagnostics {
   builtInCount: number;
@@ -69,17 +75,34 @@ export class CardBridge {
   private storage: ArchiveStorage;
   private artworkManager: CardArtworkManager;
   private validator: CardCompatibilityValidator;
+  private readonly includePermanentImportedPack: boolean;
   private cardArchiveMap = new Map<string, string>();
   private cardPositioningMap = new Map<string, CardArtworkPositioning>();
 
   constructor(
     customStorage?: ArchiveStorage,
     customArtworkManager?: CardArtworkManager,
-    customValidator?: CardCompatibilityValidator
+    customValidator?: CardCompatibilityValidator,
+    options?: { includePermanentImportedPack?: boolean }
   ) {
     this.storage = customStorage || archiveStorage;
     this.artworkManager = customArtworkManager || cardArtworkManager;
     this.validator = customValidator || cardCompatibilityValidator;
+    this.includePermanentImportedPack =
+      options?.includePermanentImportedPack ?? (!customStorage || customStorage === archiveStorage);
+  }
+
+  public includesPermanentImportedPack(): boolean {
+    return this.includePermanentImportedPack;
+  }
+
+  public getPermanentImportedPlayableDefinitions(): PlayableCardDefinition[] {
+    return PERMANENT_IMPORTED_CARDS.map((p) => JSON.parse(JSON.stringify(p)));
+  }
+
+  public getPermanentImportedPlayableDefinition(id: string): PlayableCardDefinition | null {
+    const found = getPermanentImportedCardById(id);
+    return found ? JSON.parse(JSON.stringify(found)) : null;
   }
 
   public registerCardPositioning(cardId: string, positioning: CardArtworkPositioning): void {
@@ -193,12 +216,41 @@ export class CardBridge {
    * excludes drafts/invalids/collisions, and returns them as GameViewCard array.
    */
   public async getImportedCards(options?: ConvertViewOptions): Promise<GameViewCard[]> {
-    const playables = await this.storage.getAllPlayableCards();
     const validCards: GameViewCard[] = [];
     const seenIds = new Set<string>();
 
+    // 1. Permanent built-in imported content pack (takes precedence, zero IndexedDB requirement)
+    if (this.includePermanentImportedPack) {
+      for (const playable of PERMANENT_IMPORTED_CARDS) {
+        if (playable.isActive === false) {
+          continue;
+        }
+        const report = this.validator.validate(playable, {
+          reservedIds: BUILT_IN_CARD_IDS,
+          existingPlayableIds: seenIds,
+        });
+        if (report.isPlayable && report.category === 'VALID_PLAYABLE') {
+          seenIds.add(playable.playableCardId);
+          const viewCard = await this.convertPlayableToGameViewCard(playable, options);
+          validCards.push(viewCard);
+        }
+      }
+    }
+
+    // 2. Additional user-imported cards from IndexedDB (without duplicating permanent IDs)
+    let playables: PlayableCardDefinition[] = [];
+    if (this.includePermanentImportedPack) {
+      try {
+        playables = await this.storage.getAllPlayableCards();
+      } catch {
+        playables = [];
+      }
+    } else {
+      playables = await this.storage.getAllPlayableCards();
+    }
+
     for (const playable of playables) {
-      if (playable.isActive === false) {
+      if (playable.isActive === false || seenIds.has(playable.playableCardId)) {
         continue;
       }
       const report = this.validator.validate(playable, {
@@ -267,8 +319,28 @@ export class CardBridge {
     const builtIn = this.getBuiltInCard(id);
     if (builtIn) return builtIn;
 
-    // 2. Imported search in IndexedDB
-    const playable = await this.storage.getPlayableCard(id);
+    // 2. Permanent built-in imported pack search
+    if (this.includePermanentImportedPack) {
+      const permanent = this.getPermanentImportedPlayableDefinition(id);
+      if (permanent && permanent.isActive !== false) {
+        const permReport = this.validator.validate(permanent);
+        if (permReport.isPlayable && permReport.category === 'VALID_PLAYABLE') {
+          return this.convertPlayableToGameViewCard(permanent, options);
+        }
+      }
+    }
+
+    // 3. Additional imported search in IndexedDB
+    let playable: PlayableCardDefinition | null = null;
+    if (this.includePermanentImportedPack) {
+      try {
+        playable = await this.storage.getPlayableCard(id);
+      } catch {
+        playable = null;
+      }
+    } else {
+      playable = await this.storage.getPlayableCard(id);
+    }
     if (!playable) return null;
 
     const report = this.validator.validate(playable);
@@ -302,10 +374,15 @@ export class CardBridge {
       const acquiredUrl = await this.artworkManager.acquireArtworkUrl(playable.archiveId, side);
       if (acquiredUrl) {
         imageUrl = acquiredUrl;
+      } else {
+        const permanentUrl = resolvePermanentImportedArtwork(playable.archiveId, side);
+        if (permanentUrl) {
+          imageUrl = permanentUrl;
+        }
       }
     }
 
-    if (!imageUrl) {
+    if (!imageUrl && side === 'FRONT') {
       const registeredArt = resolveCardArtwork(playable.playableCardId);
       if (registeredArt) {
         imageUrl = registeredArt;
@@ -500,7 +577,30 @@ export class CardBridge {
    */
   public async getDiagnostics(): Promise<BridgeDiagnostics> {
     const builtInCards = this.getBuiltInCards();
-    const playables = await this.storage.getAllPlayableCards();
+    let storagePlayables: PlayableCardDefinition[] = [];
+    if (this.includePermanentImportedPack) {
+      try {
+        storagePlayables = await this.storage.getAllPlayableCards();
+      } catch {
+        storagePlayables = [];
+      }
+    } else {
+      storagePlayables = await this.storage.getAllPlayableCards();
+    }
+
+    const playables: PlayableCardDefinition[] = [];
+    const permanentIds = new Set<string>();
+    if (this.includePermanentImportedPack) {
+      for (const perm of PERMANENT_IMPORTED_CARDS) {
+        playables.push(perm);
+        permanentIds.add(perm.playableCardId);
+      }
+    }
+    for (const sp of storagePlayables) {
+      if (!permanentIds.has(sp.playableCardId)) {
+        playables.push(sp);
+      }
+    }
 
     let validPlayableCount = 0;
     let incompleteDraftCount = 0;
@@ -513,10 +613,24 @@ export class CardBridge {
     const details: BridgeDiagnostics['details'] = [];
 
     for (const playable of playables) {
-      const report = await this.validator.validateWithStorage(playable, {
-        reservedIds: BUILT_IN_CARD_IDS,
-        existingPlayableIds: seenIds,
-      });
+      const isPermanent = permanentIds.has(playable.playableCardId);
+      const report = isPermanent
+        ? this.validator.validate(playable, {
+            reservedIds: BUILT_IN_CARD_IDS,
+            existingPlayableIds: seenIds,
+          })
+        : await this.validator.validateWithStorage(playable, {
+            reservedIds: BUILT_IN_CARD_IDS,
+            existingPlayableIds: seenIds,
+          });
+
+      const archiveId = playable.archiveId || '';
+      const hasPermanentArchive =
+        isPermanent && Boolean(archiveId) && PERMANENT_IMPORTED_ARCHIVE_IDS.has(archiveId);
+      const hasPermanentArt =
+        isPermanent && Boolean(archiveId) && Boolean(resolvePermanentImportedArtwork(archiveId, 'FRONT'));
+      const hasArchiveRecord = isPermanent ? hasPermanentArchive : (report as any).hasArchiveRecord;
+      const hasArtwork = isPermanent ? hasPermanentArt : (report as any).hasArtwork;
 
       if (report.collisionDetected) {
         collisionCount++;
@@ -540,10 +654,10 @@ export class CardBridge {
           break;
       }
 
-      if (playable.archiveId && !report.hasArchiveRecord) {
+      if (playable.archiveId && !hasArchiveRecord) {
         missingArchiveRecordCount++;
       }
-      if (playable.archiveId && !report.hasArtwork) {
+      if (playable.archiveId && !hasArtwork) {
         missingArtworkCount++;
       }
 
@@ -555,8 +669,8 @@ export class CardBridge {
         errors: report.errors,
         warnings: report.warnings,
         archiveId: playable.archiveId,
-        hasArchiveRecord: report.hasArchiveRecord,
-        hasArtwork: report.hasArtwork,
+        hasArchiveRecord,
+        hasArtwork,
       });
     }
 

@@ -1997,21 +1997,44 @@ export class ArchiveStorage {
   // ==========================================
 
   public async exportArchiveBundle(): Promise<ArchiveExportBundle> {
-    const records = await this.getAllArchiveRecords();
+    const rawRecords = await this.getAllArchiveRecords();
     const playableCards = await this.getAllPlayableCards();
 
+    const exportedRecords: HistoricalCardArchive[] = [];
     const assets: ArchiveExportAsset[] = [];
+    const isLegacySeedChecksum = (cs?: string): boolean => Boolean(cs && /^seed-/i.test(cs));
 
-    for (const record of records) {
+    for (const rawRecord of rawRecords) {
+      // Clone record for export payload so IndexedDB is never mutated
+      const record: HistoricalCardArchive = JSON.parse(JSON.stringify(rawRecord));
+
       // 1. Front asset binary with cryptographic verification
       const frontBinaryBlob = await this.getArchiveBinaryForSide(record.archiveId, 'FRONT');
       if (frontBinaryBlob) {
         const actualChecksum = await calculateFileChecksum(frontBinaryBlob);
         const expectedChecksum = record.frontAsset?.fileChecksum || record.originalFileChecksum;
+        let exportChecksum = expectedChecksum || actualChecksum;
+
         if (expectedChecksum && actualChecksum !== expectedChecksum) {
-          throw new Error(
-            `Archive export aborted: Front binary checksum mismatch for '${record.originalFileName}'. Recorded: ${expectedChecksum}, calculated: ${actualChecksum}.`
-          );
+          if (isLegacySeedChecksum(expectedChecksum)) {
+            console.warn(
+              `Archive export: Normalizing legacy seed checksum for front asset of '${record.originalFileName}' (${expectedChecksum} -> ${actualChecksum}) in export payload.`
+            );
+            exportChecksum = actualChecksum;
+            if (
+              record.frontAsset &&
+              (!record.frontAsset.fileChecksum || isLegacySeedChecksum(record.frontAsset.fileChecksum))
+            ) {
+              record.frontAsset.fileChecksum = actualChecksum;
+            }
+            if (!record.originalFileChecksum || isLegacySeedChecksum(record.originalFileChecksum)) {
+              record.originalFileChecksum = actualChecksum;
+            }
+          } else {
+            throw new Error(
+              `Archive export aborted: Front binary checksum mismatch for '${record.originalFileName}'. Recorded: ${expectedChecksum}, calculated: ${actualChecksum}.`
+            );
+          }
         }
 
         const base64Data = await blobToBase64(frontBinaryBlob);
@@ -2023,7 +2046,7 @@ export class ArchiveStorage {
           originalFileName: record.frontAsset?.fileName || record.originalFileName,
           mimeType: record.frontAsset?.fileType || record.originalFileType,
           fileSize: record.frontAsset?.fileSize ?? frontBinaryBlob.size,
-          checksum: expectedChecksum,
+          checksum: exportChecksum,
           base64Data,
         });
       }
@@ -2035,10 +2058,20 @@ export class ArchiveStorage {
         if (backBinaryBlob) {
           const actualChecksum = await calculateFileChecksum(backBinaryBlob);
           const expectedChecksum = record.backAsset.fileChecksum;
+          let exportChecksum = expectedChecksum || actualChecksum;
+
           if (expectedChecksum && actualChecksum !== expectedChecksum) {
-            throw new Error(
-              `Archive export aborted: Back binary checksum mismatch for '${record.originalFileName}'. Recorded: ${expectedChecksum}, calculated: ${actualChecksum}.`
-            );
+            if (isLegacySeedChecksum(expectedChecksum)) {
+              console.warn(
+                `Archive export: Normalizing legacy seed checksum for back asset of '${record.originalFileName}' (${expectedChecksum} -> ${actualChecksum}) in export payload.`
+              );
+              exportChecksum = actualChecksum;
+              record.backAsset.fileChecksum = actualChecksum;
+            } else {
+              throw new Error(
+                `Archive export aborted: Back binary checksum mismatch for '${record.originalFileName}'. Recorded: ${expectedChecksum}, calculated: ${actualChecksum}.`
+              );
+            }
           }
 
           const base64Data = await blobToBase64(backBinaryBlob);
@@ -2049,18 +2082,20 @@ export class ArchiveStorage {
             originalFileName: record.backAsset.fileName,
             mimeType: record.backAsset.fileType,
             fileSize: record.backAsset.fileSize ?? backBinaryBlob.size,
-            checksum: expectedChecksum,
+            checksum: exportChecksum,
             base64Data,
           });
         }
       }
+
+      exportedRecords.push(record);
     }
 
     return {
       version: 1,
       systemVersion: '2.0',
       exportedAt: new Date().toISOString(),
-      records,
+      records: exportedRecords,
       playableCards,
       assets,
     };

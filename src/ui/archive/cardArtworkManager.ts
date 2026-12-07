@@ -13,6 +13,7 @@
  */
 
 import { archiveStorage, ArchiveStorage } from './storage';
+import { resolvePermanentImportedArtwork } from '../permanentImportedPack';
 
 export interface ArtworkLease {
   cacheKey: string;
@@ -35,9 +36,11 @@ export class CardArtworkManager {
   private leases = new Map<string, ArtworkLease>();
   private inFlight = new Map<string, InFlightAcquisition>();
   private storage: ArchiveStorage;
+  private readonly isDefaultStorage: boolean;
 
   constructor(customStorage?: ArchiveStorage) {
     this.storage = customStorage || archiveStorage;
+    this.isDefaultStorage = !customStorage || customStorage === archiveStorage;
   }
 
   /**
@@ -62,6 +65,13 @@ export class CardArtworkManager {
     side: 'FRONT' | 'BACK' = 'FRONT'
   ): Promise<string | null> {
     if (!archiveId || typeof archiveId !== 'string') return null;
+
+    if (this.isDefaultStorage) {
+      const permanentUrl = resolvePermanentImportedArtwork(archiveId, side);
+      if (permanentUrl) {
+        return permanentUrl;
+      }
+    }
 
     const cacheKey = CardArtworkManager.getCacheKey(archiveId, side);
 
@@ -90,7 +100,7 @@ export class CardArtworkManager {
       try {
         const blob = await this.storage.getArchiveBinaryForSide(archiveId, side);
         if (!blob) {
-          return null;
+          return resolvePermanentImportedArtwork(archiveId, side);
         }
 
         const url = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
