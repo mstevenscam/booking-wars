@@ -54,6 +54,13 @@ import {
 } from './ui/story';
 import { cardBridge } from './ui/archive/cardBridge';
 import { OFFICIAL_SET_1_CARDS } from './ui/officialSet1';
+import { SECRET_CARD_ID, SecretCardId } from './ui/secretCards';
+import {
+  emitSecretCardReveal,
+  secretCardUnlockService,
+  subscribeSecretCardReveal,
+} from './ui/secretCardUnlockService';
+import { SecretCardRevealModal } from './ui/components/SecretCardRevealModal';
 import { ensureExistingPlaceholderLoreMigrated } from './ui/archive/defaultLorePhrases';
 import { AlertCircle, X } from 'lucide-react';
 
@@ -408,6 +415,13 @@ export default function App() {
     activeStorySession,
     gameState,
   });
+  const [pendingSecretReveals, setPendingSecretReveals] = useState<SecretCardId[]>([]);
+
+  useEffect(() => {
+    return subscribeSecretCardReveal((cardId) => {
+      setPendingSecretReveals((prev) => (prev.includes(cardId) ? prev : [...prev, cardId]));
+    });
+  }, []);
 
   useEffect(() => {
     setPendingStoryNavScreen(null);
@@ -819,6 +833,30 @@ export default function App() {
           <ArchivePasswordGate
             isUnlocked={archiveUnlocked}
             onUnlock={() => setArchiveUnlocked(true)}
+            onSecretCodeMatch={() => {
+              const res = secretCardUnlockService.unlockSecretCard(SECRET_CARD_ID.PISSED_OFF);
+              if (res.newlyUnlocked) {
+                emitSecretCardReveal(SECRET_CARD_ID.PISSED_OFF);
+                return true;
+              }
+              return false;
+            }}
+            onMasterUnlockAllCodeMatch={() => {
+              const eligibleCardIds = cardBridge
+                .getStaticPlayableCatalogSync()
+                .map((c) => c.templateId || c.id)
+                .filter(Boolean);
+              const campaign = campaignRegistry.getById(DEFAULT_STORY_CAMPAIGN_ID);
+              storyProgressService.unlockAllCardsForCampaign({
+                campaignId: DEFAULT_STORY_CAMPAIGN_ID,
+                contentVersion: campaign?.contentVersion ?? '1.0.0',
+                eligibleCardIds,
+              });
+              for (const secretId of Object.values(SECRET_CARD_ID)) {
+                secretCardUnlockService.unlockSecretCard(secretId);
+              }
+              return true;
+            }}
           >
             <CardArchiveScreen />
           </ArchivePasswordGate>
@@ -870,6 +908,23 @@ export default function App() {
           onComplete={handleOpeningIntroComplete}
         />
       )}
+
+      {/* Special Icy-Chrome Lil Blizz Secret Card Reveal Modal (queued safely outside active matches) */}
+      {(() => {
+        const canShowSecretReveal =
+          activeScreen !== 'BATTLEFIELD' || Boolean(gameState.isMatchFinished);
+        const activeSecretId =
+          canShowSecretReveal && !showOpeningIntro ? pendingSecretReveals[0] ?? null : null;
+        const activeSecretCard = activeSecretId
+          ? cardBridge.getSecretCard(activeSecretId)
+          : null;
+        return (
+          <SecretCardRevealModal
+            card={activeSecretCard}
+            onClose={() => setPendingSecretReveals((prev) => prev.slice(1))}
+          />
+        );
+      })()}
 
       {/* Pre-Launch Validation Error Dialog */}
       {launchModalError && (

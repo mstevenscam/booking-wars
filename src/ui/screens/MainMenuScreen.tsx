@@ -25,6 +25,7 @@ import { VisualScreenType, AIDifficulty, BattlefieldSelection, GameViewCard } fr
 import { savedDeckService, SavedDeck, createDefaultStarterDeck } from '../archive/savedDeckService';
 import { buildRandomLegalPlayerDeck } from '../archive/aiDeckBuilder';
 import { cardBridge } from '../archive/cardBridge';
+import { secretCardUnlockService } from '../secretCardUnlockService';
 import { BookingArenaBackdrop, ARENA_LOGO_URL } from '../components/arena/BookingArenaBackdrop';
 import { getBattlefield2DBackground } from '../components/battlefields/battlefieldBackgroundRegistry';
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
@@ -327,7 +328,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const [selectedDeckId, setSelectedDeckId] = useState<string>(OFFICIAL_STARTER_OPTION_ID);
   const [isDeckMenuOpen, setIsDeckMenuOpen] = useState<boolean>(false);
   const deckDropdownRef = useRef<HTMLDivElement | null>(null);
-  const [catalogCards, setCatalogCards] = useState<GameViewCard[]>(() => cardBridge.getStaticPlayableCatalogSync());
+  const [catalogCards, setCatalogCards] = useState<GameViewCard[]>(() => [
+    ...cardBridge.getStaticPlayableCatalogSync(),
+    ...cardBridge.getUnlockedSecretCards(),
+  ]);
   const [, setStoryProgressTick] = useState(0);
 
   useEffect(() => {
@@ -335,6 +339,16 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       setStoryProgressTick((n) => n + 1);
     });
   }, [progressService]);
+
+  useEffect(() => {
+    return secretCardUnlockService.subscribe(() => {
+      setCatalogCards([
+        ...cardBridge.getStaticPlayableCatalogSync(),
+        ...cardBridge.getUnlockedSecretCards(),
+      ]);
+      setStoryProgressTick((n) => n + 1);
+    });
+  }, []);
 
   const storyCampaign = campaignRegistry.getById(AUTHORITATIVE_STORY_CAMPAIGN_ID);
   const storyProgress = progressService.getCampaignProgress(AUTHORITATIVE_STORY_CAMPAIGN_ID);
@@ -412,7 +426,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       }
     };
 
-    const staticCatalog = cardBridge.getStaticPlayableCatalogSync();
+    const staticCatalog = [
+      ...cardBridge.getStaticPlayableCatalogSync(),
+      ...cardBridge.getUnlockedSecretCards(),
+    ];
     setCatalogCards(staticCatalog);
     applyInitialSelection(staticCatalog);
 

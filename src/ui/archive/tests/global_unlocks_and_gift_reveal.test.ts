@@ -324,6 +324,7 @@ describe('Global Story Card Unlocks & Gift Card Reveal', () => {
       randomProgression: rp,
     });
     const batch1 = rp.encounterRewardBatches[FALL_OF_THE_BOOKING_CENTRE_CAMPAIGN.stages[0].encounters[0].id];
+    assert.equal(batch1.length, 8);
     const victoryRes = svc.recordEncounterVictory({
       campaignId: FALL_OF_THE_BOOKING_CENTRE_CAMPAIGN.id,
       contentVersion: FALL_OF_THE_BOOKING_CENTRE_CAMPAIGN.contentVersion,

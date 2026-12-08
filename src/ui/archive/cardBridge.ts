@@ -43,6 +43,11 @@ import {
   getPermanentImportedCardById,
   resolvePermanentImportedArtwork,
 } from '../permanentImportedPack';
+import {
+  SECRET_CARDS,
+  getSecretCardPlayableDefinition as getNativeSecretPlayableDef,
+} from '../secretCards';
+import { secretCardUnlockService } from '../secretCardUnlockService';
 
 export interface BridgeDiagnostics {
   builtInCount: number;
@@ -164,14 +169,59 @@ export class CardBridge {
   }
 
   /**
-   * Returns an active official built-in card by its id or templateId, or null if not found.
+   * Returns an active official built-in or native secret card by its id or templateId, or null if not found.
    */
   public getBuiltInCard(idOrTemplateId: string): GameViewCard | null {
     if (!idOrTemplateId) return null;
-    const card = this.getOfficialSet1Cards().find(
+    const official = this.getOfficialSet1Cards().find(
       (c) => c.id === idOrTemplateId || c.templateId === idOrTemplateId
     );
-    return card || null;
+    if (official) return official;
+    return this.getSecretCard(idOrTemplateId);
+  }
+
+  /**
+   * Returns all validated permanent native secret card PlayableCardDefinition records.
+   */
+  public getSecretCardPlayableDefinitions(): PlayableCardDefinition[] {
+    return SECRET_CARDS.map((p) => JSON.parse(JSON.stringify(p)));
+  }
+
+  /**
+   * Finds a native secret PlayableCardDefinition by playableCardId.
+   */
+  public getSecretCardPlayableDefinition(id: string): PlayableCardDefinition | null {
+    return getNativeSecretPlayableDef(id);
+  }
+
+  /**
+   * Converts a native secret card definition into a validated UI GameViewCard object.
+   */
+  public getSecretCard(idOrTemplateId: string): GameViewCard | null {
+    const playable = getNativeSecretPlayableDef(idOrTemplateId);
+    if (!playable) return null;
+    const report = this.validator.validate(playable, { allowOfficialPlayable: true });
+    if (!report.isPlayable || report.category !== 'VALID_PLAYABLE') {
+      return null;
+    }
+    const artworkUrl = resolveCardArtwork(playable.playableCardId);
+    return this.buildGameViewCardFromPlayable(playable, artworkUrl || undefined);
+  }
+
+  /**
+   * Returns only the native secret cards currently unlocked in persistent storage
+   * (or specified override set), keeping undiscovered secret cards completely absent.
+   */
+  public getUnlockedSecretCards(unlockedIdsOverride?: ReadonlySet<string>): GameViewCard[] {
+    const unlockedSet =
+      unlockedIdsOverride ?? new Set<string>(secretCardUnlockService.getUnlockedCardIds());
+    const result: GameViewCard[] = [];
+    for (const playable of SECRET_CARDS) {
+      if (!unlockedSet.has(playable.playableCardId)) continue;
+      const converted = this.getSecretCard(playable.playableCardId);
+      if (converted) result.push(converted);
+    }
+    return result;
   }
 
   /**
@@ -332,8 +382,9 @@ export class CardBridge {
    */
   public async getUnifiedPlayableCatalog(options?: ConvertViewOptions): Promise<GameViewCard[]> {
     const builtIn = this.getBuiltInCards();
+    const unlockedSecrets = this.getUnlockedSecretCards();
     const imported = await this.getImportedCards(options);
-    return [...builtIn, ...imported];
+    return [...builtIn, ...unlockedSecrets, ...imported];
   }
 
   /**

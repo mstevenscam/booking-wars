@@ -29,6 +29,7 @@ export const STORY_PROGRESS_RECOVERY_KEY = 'booking_wars_story_progress_recovery
 export const STORY_STORAGE_PROBE_KEY = '__bw_story_probe__' as const;
 export const STORY_PROGRESS_SCHEMA_VERSION = 1 as const;
 export const STORY_RANDOM_PROGRESSION_VERSION = 1 as const;
+export const STORY_REWARD_CARDS_PER_VICTORY = 8 as const;
 export const STORY_PROGRESS_MAX_RECOVERY_ENTRIES = 5 as const;
 export const STORY_PLAYER_NAME_MAX_LENGTH = 32 as const;
 
@@ -75,6 +76,7 @@ export interface StoryCustomDeckRecord {
 
 export interface StoryRandomProgressionState {
   unlockSystemVersion: typeof STORY_RANDOM_PROGRESSION_VERSION;
+  rewardBatchSize?: number;
   seed: number;
   startingDeck: StoryCustomDeckRecord;
   initialUnlockedCardIds: string[];
@@ -280,6 +282,11 @@ function validateAndSanitizeRandomProgression(
   if (!isPlainObject(raw)) return { valid: false, value: null };
 
   const versionOk = raw.unlockSystemVersion === STORY_RANDOM_PROGRESSION_VERSION;
+  const rewardBatchSizeOk =
+    raw.rewardBatchSize === undefined ||
+    (typeof raw.rewardBatchSize === 'number' &&
+      Number.isInteger(raw.rewardBatchSize) &&
+      raw.rewardBatchSize > 0);
   const seedOk = typeof raw.seed === 'number' && Number.isFinite(raw.seed);
   const deckOk = isValidStoryCustomDeckShape(raw.startingDeck);
   const initOk = isValidStringArray(raw.initialUnlockedCardIds);
@@ -293,6 +300,7 @@ function validateAndSanitizeRandomProgression(
 
   const valid =
     versionOk &&
+    rewardBatchSizeOk &&
     seedOk &&
     deckOk &&
     initOk &&
@@ -316,10 +324,18 @@ function validateAndSanitizeRandomProgression(
     }
   }
 
+  const validRewardBatchSize =
+    typeof raw.rewardBatchSize === 'number' &&
+    Number.isInteger(raw.rewardBatchSize) &&
+    raw.rewardBatchSize > 0
+      ? raw.rewardBatchSize
+      : undefined;
+
   return {
     valid,
     value: {
       unlockSystemVersion: STORY_RANDOM_PROGRESSION_VERSION,
+      ...(validRewardBatchSize !== undefined ? { rewardBatchSize: validRewardBatchSize } : {}),
       seed: seedOk ? (raw.seed as number) : 0,
       startingDeck: sanitizedDeck,
       initialUnlockedCardIds: sanitizeStringArray(raw.initialUnlockedCardIds),
@@ -330,6 +346,84 @@ function validateAndSanitizeRandomProgression(
       initializedAt: initAtOk ? (raw.initializedAt as string) : nowIso,
     },
   };
+}
+
+/**
+ * Safely and deterministically migrates an existing pre-8-card random progression save
+ * so future unclaimed encounter rewards use batches of `targetBatchSize` (default 8),
+ * while preserving all starting unlocks, unlockedCardIds, revealedCardIds, completed
+ * encounters, and already-claimed reward batches untouched without rerolling.
+ */
+export function migrateRandomProgressionToBatchSize(
+  record: CampaignProgressRecord,
+  targetBatchSize = STORY_REWARD_CARDS_PER_VICTORY
+): boolean {
+  const rp = record.randomProgression;
+  if (!rp || rp.unlockSystemVersion !== STORY_RANDOM_PROGRESSION_VERSION) {
+    return false;
+  }
+
+  const safeBatchSize = Math.max(1, Math.floor(targetBatchSize));
+  if (rp.rewardBatchSize === safeBatchSize) {
+    return false;
+  }
+
+  const claimedOrCompletedSet = new Set<string>([
+    ...rp.claimedRewardEncounterIds,
+    ...record.completedEncounterIds,
+  ]);
+  const orderedEncounterIds = Object.keys(rp.encounterRewardBatches);
+
+  const alreadyUnlockedSet = new Set<string>([
+    ...rp.initialUnlockedCardIds,
+    ...(record.unlockedCardIds ?? []),
+  ]);
+  for (const claimedEncId of claimedOrCompletedSet) {
+    for (const cid of rp.encounterRewardBatches[claimedEncId] ?? []) {
+      alreadyUnlockedSet.add(cid);
+    }
+  }
+
+  const unclaimedEncounterIds = orderedEncounterIds.filter(
+    (encId) => !claimedOrCompletedSet.has(encId)
+  );
+
+  const futureCards: string[] = [];
+  const seenFuture = new Set<string>();
+  for (const encId of unclaimedEncounterIds) {
+    for (const cid of rp.encounterRewardBatches[encId] ?? []) {
+      if (!alreadyUnlockedSet.has(cid) && !seenFuture.has(cid)) {
+        seenFuture.add(cid);
+        futureCards.push(cid);
+      }
+    }
+  }
+  for (const cid of rp.eligibleCardIds) {
+    if (!alreadyUnlockedSet.has(cid) && !seenFuture.has(cid)) {
+      seenFuture.add(cid);
+      futureCards.push(cid);
+    }
+  }
+
+  const nextBatches: Record<string, string[]> = {};
+  let cursor = 0;
+  for (const encId of orderedEncounterIds) {
+    if (claimedOrCompletedSet.has(encId)) {
+      nextBatches[encId] = [...(rp.encounterRewardBatches[encId] ?? [])];
+    } else {
+      const chunk = futureCards.slice(cursor, cursor + safeBatchSize);
+      nextBatches[encId] = chunk;
+      cursor += chunk.length;
+    }
+  }
+
+  rp.encounterRewardBatches = nextBatches;
+  rp.rewardBatchSize = safeBatchSize;
+  if (futureCards.length === 0 && rp.eligibleCardIds.every((id) => alreadyUnlockedSet.has(id))) {
+    rp.collectionCompleted = true;
+  }
+
+  return true;
 }
 
 function normalizePayloadV1(
@@ -706,6 +800,12 @@ export class StoryProgressService {
         };
       }
       const { payload: normalized, hadMalformedNestedFields } = normalizePayloadV1(parsed, this.nowFn());
+      let migrated = false;
+      for (const record of Object.values(normalized.campaigns)) {
+        if (migrateRandomProgressionToBatchSize(record, STORY_REWARD_CARDS_PER_VICTORY)) {
+          migrated = true;
+        }
+      }
       if (hadMalformedNestedFields) {
         const reason = 'Malformed nested CampaignProgressRecord fields in booking_wars_story_progress_v1';
         const archiveRes = this.archiveCorruptPayload(raw, reason);
@@ -718,6 +818,14 @@ export class StoryProgressService {
           preservedMalformedRecovery: archiveRes.preservedMalformedRecovery,
           recoveryError: archiveRes.error,
         };
+      }
+      if (migrated) {
+        try {
+          normalized.savedAt = this.nowFn();
+          this.store.setItem(STORY_PROGRESS_STORAGE_KEY, JSON.stringify(normalized));
+        } catch {
+          // Ignore read-time migration write errors and still serve migrated in-memory state
+        }
       }
       return { payload: normalized, recovered: false };
     } catch {
@@ -818,6 +926,7 @@ export class StoryProgressService {
       }
       record.randomProgression = {
         unlockSystemVersion: rp.unlockSystemVersion,
+        ...(rp.rewardBatchSize !== undefined ? { rewardBatchSize: rp.rewardBatchSize } : {}),
         seed: rp.seed,
         startingDeck: {
           name: rp.startingDeck.name,
@@ -1141,6 +1250,41 @@ export class StoryProgressService {
         recoveryPreserved,
       };
     }
+    const res = this.savePayload(payload);
+    return {
+      ...res,
+      recoveredFromCorruption: recovered,
+      recoveryPreserved,
+    };
+  }
+
+  /**
+   * Unlocks all eligible Story Mode card identities for a campaign without resetting
+   * existing campaign progress, playerName, completed encounters, or saved decks.
+   */
+  public unlockAllCardsForCampaign(params: {
+    campaignId: string;
+    contentVersion: string;
+    eligibleCardIds: readonly string[];
+  }): StorySaveResult {
+    const { payload, recovered, recoveryPreserved } = this.loadAll();
+    const record = this.ensureCampaignRecord(payload, params.campaignId, params.contentVersion);
+    payload.activeCampaignId = params.campaignId;
+
+    if (!Array.isArray(record.unlockedCardIds)) {
+      record.unlockedCardIds = [];
+    }
+    const seen = new Set(record.unlockedCardIds);
+    for (const cid of params.eligibleCardIds) {
+      if (typeof cid === 'string' && cid.length > 0 && !seen.has(cid)) {
+        seen.add(cid);
+        record.unlockedCardIds.push(cid);
+      }
+    }
+    if (record.randomProgression) {
+      record.randomProgression.collectionCompleted = true;
+    }
+
     const res = this.savePayload(payload);
     return {
       ...res,

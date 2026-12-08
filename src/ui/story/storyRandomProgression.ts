@@ -24,6 +24,7 @@ import { CampaignDefinition } from './schema';
 import {
   CampaignProgressRecord,
   STORY_RANDOM_PROGRESSION_VERSION,
+  STORY_REWARD_CARDS_PER_VICTORY,
   StoryCustomDeckRecord,
   StoryRandomProgressionState,
 } from './storyProgressService';
@@ -222,7 +223,8 @@ export function generateRandomStoryStartingDeck(
 
 /**
  * Distributes every remaining locked card identity once across the campaign's encounters
- * as evenly as possible (batch size difference <= 1), balancing Official & Imported cards
+ * in fixed batches of `cardsPerVictory` (default 8) until exhausted (followed by one
+ * partial batch if needed, then empty batches), balancing Official & Imported cards
  * proportionally across progression without clustering either source early or late.
  */
 export function distributeRemainingCardsAcrossEncounters(params: {
@@ -230,10 +232,17 @@ export function distributeRemainingCardsAcrossEncounters(params: {
   initialUnlockedCardIds: readonly string[];
   encounterIds: readonly string[];
   prng: SeededPRNG;
+  cardsPerVictory?: number;
 }): Record<string, string[]> {
-  const { eligibleCardIds, initialUnlockedCardIds, encounterIds, prng } = params;
+  const {
+    eligibleCardIds,
+    initialUnlockedCardIds,
+    encounterIds,
+    prng,
+    cardsPerVictory = STORY_REWARD_CARDS_PER_VICTORY,
+  } = params;
   const startingSet = new Set(initialUnlockedCardIds);
-  const remainingIds = eligibleCardIds.filter((id) => !startingSet.has(id));
+  const remainingIds = Array.from(new Set(eligibleCardIds)).filter((id) => !startingSet.has(id));
 
   const batches: Record<string, string[]> = {};
   for (const encId of encounterIds) {
@@ -263,19 +272,12 @@ export function distributeRemainingCardsAcrossEncounters(params: {
   positioned.sort((a, b) => a.pos - b.pos);
   const orderedRemaining = positioned.map((item) => item.id);
 
-  const encCount = encounterIds.length;
-  const baseSize = Math.floor(orderedRemaining.length / encCount);
-  const remainder = orderedRemaining.length % encCount;
-
-  const extraIndices = new Set<number>(
-    prng.shuffle(encounterIds.map((_, idx) => idx)).slice(0, remainder)
-  );
-
+  const batchSize = Math.max(1, Math.floor(cardsPerVictory));
   let cursor = 0;
-  for (let i = 0; i < encCount; i++) {
-    const size = baseSize + (extraIndices.has(i) ? 1 : 0);
-    batches[encounterIds[i]] = orderedRemaining.slice(cursor, cursor + size);
-    cursor += size;
+  for (const encId of encounterIds) {
+    const chunk = orderedRemaining.slice(cursor, cursor + batchSize);
+    batches[encId] = chunk;
+    cursor += chunk.length;
   }
 
   return batches;
@@ -312,10 +314,12 @@ export function createInitialRandomProgressionState(params: {
     initialUnlockedCardIds,
     encounterIds,
     prng: rewardPrng,
+    cardsPerVictory: STORY_REWARD_CARDS_PER_VICTORY,
   });
 
   return {
     unlockSystemVersion: STORY_RANDOM_PROGRESSION_VERSION,
+    rewardBatchSize: STORY_REWARD_CARDS_PER_VICTORY,
     seed,
     startingDeck,
     initialUnlockedCardIds,

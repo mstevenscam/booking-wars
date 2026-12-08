@@ -33,6 +33,7 @@ import { GameViewCard, CardArtworkPositioning } from '../types';
 import { CardView, getDepartmentColor, getDepartmentDisplayName, getCardTypeDisplayName } from './CardView';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
 import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
+import { isSecretCardId } from '../secretCards';
 import { getRarityDisplayName } from '../archive/cardAccessors';
 import { ArtworkPositionEditorModal } from '../archive/ArtworkPositionEditorModal';
 import { archiveStorage } from '../archive/storage';
@@ -181,7 +182,11 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   if (!currentCard) return null;
 
   const card = currentCard;
-  const isImported = !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
+  const isImported =
+    !BUILT_IN_CARD_IDS.has(card.templateId) &&
+    !BUILT_IN_CARD_IDS.has(card.id) &&
+    !isSecretCardId(card.templateId) &&
+    !isSecretCardId(card.id);
   const isPermanentImported =
     PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) || PERMANENT_IMPORTED_CARD_IDS.has(card.id);
 

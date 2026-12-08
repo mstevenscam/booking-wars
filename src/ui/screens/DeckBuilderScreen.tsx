@@ -35,6 +35,8 @@ import { CardInspectorModal } from '../components/CardInspectorModal';
 import { cardBridge, CardBridge, BridgeDiagnostics } from '../archive/cardBridge';
 import { resolveCardArtwork } from '../archive/cardArtworkRegistry';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
+import { isSecretCardId } from '../secretCards';
+import { secretCardUnlockService } from '../secretCardUnlockService';
 import { CARD_SORT_OPTIONS, CardSortOption, sortGameViewCards } from '../archive/cardSorting';
 import { ensureExistingPlaceholderLoreMigrated } from '../archive/defaultLorePhrases';
 import {
@@ -214,7 +216,11 @@ export function filterDeckCatalog(
   filters: DeckBuilderFilters
 ): GameViewCard[] {
   return cards.filter((card) => {
-    const isBuiltIn = BUILT_IN_CARD_IDS.has(card.templateId) || BUILT_IN_CARD_IDS.has(card.id);
+    const isBuiltIn =
+      BUILT_IN_CARD_IDS.has(card.templateId) ||
+      BUILT_IN_CARD_IDS.has(card.id) ||
+      isSecretCardId(card.templateId) ||
+      isSecretCardId(card.id);
     if (filters.source === 'OFFICIAL' && !isBuiltIn) return false;
     if (filters.source === 'IMPORTED' && isBuiltIn) return false;
     if (filters.dept !== 'ALL' && card.department !== filters.dept) return false;
@@ -470,6 +476,21 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     });
   }, [progressService]);
 
+  useEffect(() => {
+    return secretCardUnlockService.subscribe(() => {
+      controller.load().then((res) => {
+        if (storyCampaignContext?.lockAllUnownedCards && typeof bridge.getStaticPlayableCatalogSync === 'function') {
+          setCatalog([
+            ...bridge.getStaticPlayableCatalogSync(),
+            ...bridge.getUnlockedSecretCards(),
+          ]);
+        } else {
+          setCatalog(res.cards);
+        }
+      });
+    });
+  }, [controller, bridge, storyCampaignContext?.lockAllUnownedCards]);
+
   // 2. Saved Decks & Active Deck State
   const [savedDecks, setSavedDecks] = useState<SavedDeck[]>(() => deckService.getAllDecks());
   const [activeDeckId, setActiveDeckId] = useState<string>(() => {
@@ -487,19 +508,24 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   const storyUnlockedSet = new Set(storyCampaignContext?.unlockedCardIds ?? []);
   const isCardKeyLockedForDeck = (key: string): boolean => {
     if (!key) return false;
+    if (isSecretCardId(key)) {
+      return !secretCardUnlockService.isUnlocked(key);
+    }
     if (!storyCampaignContext) {
       return !globalAvailability.isCardUnlocked(key);
     }
     if (lockAllUnownedForStory) {
       return !storyUnlockedSet.has(key);
     }
-    const isImported =
-      !BUILT_IN_CARD_IDS.has(key);
+    const isImported = !BUILT_IN_CARD_IDS.has(key);
     if (isImported) return false;
     return !storyUnlockedSet.has(key);
   };
   const isCardLockedForStory = (card: GameViewCard): boolean => {
     const key = card.templateId || card.id;
+    if (isSecretCardId(key)) {
+      return !secretCardUnlockService.isUnlocked(key);
+    }
     if (!storyCampaignContext) {
       return !globalAvailability.isCardUnlocked(key);
     }
@@ -698,6 +724,9 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
         .filter(([, q]) => q > 0)
         .map(([cardId, quantity]) => ({ cardId, quantity }));
       const lockedEntries = entries.filter((entry) => {
+        if (isSecretCardId(entry.cardId)) {
+          return !secretCardUnlockService.isUnlocked(entry.cardId);
+        }
         const card = catalog.find((c) => c.templateId === entry.cardId || c.id === entry.cardId);
         if (card) return isCardLockedForStory(card);
         return lockAllUnownedForStory
@@ -1001,7 +1030,11 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   );
 
   const importedCatalogCount = catalog.filter(
-    (c) => !BUILT_IN_CARD_IDS.has(c.templateId) && !BUILT_IN_CARD_IDS.has(c.id)
+    (c) =>
+      !BUILT_IN_CARD_IDS.has(c.templateId) &&
+      !BUILT_IN_CARD_IDS.has(c.id) &&
+      !isSecretCardId(c.templateId) &&
+      !isSecretCardId(c.id)
   ).length;
 
   // 11. Shift Cost Curve & Card Type Breakdown
@@ -1343,7 +1376,10 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                   const maxCopies = isSupervisor ? 1 : 2;
                   const isMaxed = countInDeck >= maxCopies || sourceCountInDeck >= 2;
                   const isImported =
-                    !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
+                    !BUILT_IN_CARD_IDS.has(card.templateId) &&
+                    !BUILT_IN_CARD_IDS.has(card.id) &&
+                    !isSecretCardId(card.templateId) &&
+                    !isSecretCardId(card.id);
                   const isStoryLocked = isCardLockedForStory(card);
                   const unlockHint = isStoryLocked ? getLockHintForCard(cardKey) : undefined;
 

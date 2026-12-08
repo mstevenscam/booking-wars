@@ -278,8 +278,10 @@ export async function validateRosterForMatch(
       errors.push(`Card '${cardId}' exceeds the 2-copy tournament limit (${quantity} copies found).`);
     }
 
-    // 1. Check if card is an active Official Set 1 PlayableCardDefinition
-    const officialPlayable = bridge.getOfficialSet1PlayableDefinition(cardId);
+    // 1. Check if card is an active Official Set 1 or native Secret PlayableCardDefinition
+    const officialPlayable =
+      bridge.getOfficialSet1PlayableDefinition(cardId) ??
+      bridge.getSecretCardPlayableDefinition(cardId);
     if (officialPlayable) {
       const report = bridge.getCompatibilityValidator().validate(officialPlayable, {
         allowOfficialPlayable: true,

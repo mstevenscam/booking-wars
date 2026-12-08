@@ -30,6 +30,8 @@ import {
   StoryProgressService,
   storyProgressService,
 } from './storyProgressService';
+import { isSecretCardId } from '../secretCards';
+import { SecretCardUnlockService, secretCardUnlockService } from '../secretCardUnlockService';
 
 export const AUTHORITATIVE_STORY_CAMPAIGN_ID = 'fall-of-the-booking-centre';
 
@@ -65,11 +67,13 @@ export function resolveGlobalCardAvailability(params?: {
   campaignId?: string;
   progressService?: Pick<StoryProgressService, 'getCampaignProgress'>;
   progressOverride?: CampaignProgressRecord | null;
+  secretUnlockService?: Pick<SecretCardUnlockService, 'isUnlocked'>;
   catalog?: readonly GameViewCard[];
 }): GlobalCardAvailabilitySnapshot {
   const campaignId = params?.campaignId ?? AUTHORITATIVE_STORY_CAMPAIGN_ID;
   const campaign = resolveCampaignForAvailability(campaignId);
   const staticCatalog = params?.catalog ?? cardBridge.getStaticPlayableCatalogSync();
+  const secretSvc = params?.secretUnlockService ?? secretCardUnlockService;
 
   const eligibleIdsSet = new Set<string>();
   const officialIds: string[] = [];
@@ -152,6 +156,9 @@ export function resolveGlobalCardAvailability(params?: {
 
   const isCardUnlocked = (cardId: string): boolean => {
     if (!cardId) return false;
+    if (isSecretCardId(cardId)) {
+      return secretSvc.isUnlocked(cardId);
+    }
     if (unlockedSet.has(cardId)) return true;
     // Allow non-campaign user-created custom archive cards while enforcing Story unlocks on all Official & Permanent Imported identities
     const isCampaignTracked =

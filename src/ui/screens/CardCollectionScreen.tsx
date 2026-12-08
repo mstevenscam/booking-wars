@@ -29,6 +29,8 @@ import { verifyArchiveAccessCode } from '../components/ArchivePasswordGate';
 import { cardBridge, CardBridge, BridgeDiagnostics } from '../archive/cardBridge';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
 import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
+import { SECRET_CARD_ID, isSecretCardId } from '../secretCards';
+import { emitSecretCardReveal, secretCardUnlockService } from '../secretCardUnlockService';
 import { CARD_SORT_OPTIONS, CardSortOption, sortGameViewCards } from '../archive/cardSorting';
 import {
   StoryProgressService,
@@ -68,6 +70,45 @@ export interface CollectionStats {
   commons: number;
 }
 
+function isBuiltInOrSecretCard(card: Pick<GameViewCard, 'id' | 'templateId'>): boolean {
+  return (
+    BUILT_IN_CARD_IDS.has(card.templateId) ||
+    BUILT_IN_CARD_IDS.has(card.id) ||
+    isSecretCardId(card.templateId) ||
+    isSecretCardId(card.id)
+  );
+}
+
+export const DARIK_CHAOS_CARD_ID = 'play-1795454133130-wu0kd' as const;
+export const DARIK_CHAOS_CLICK_TARGET = 5 as const;
+
+export function isDarikChaosCard(
+  card: Pick<GameViewCard, 'id' | 'templateId' | 'name'> | null | undefined
+): boolean {
+  if (!card) return false;
+  const key = card.templateId || card.id;
+  return (
+    key === DARIK_CHAOS_CARD_ID ||
+    card.id === DARIK_CHAOS_CARD_ID ||
+    card.templateId === DARIK_CHAOS_CARD_ID
+  );
+}
+
+export function advanceDarikClickCount(
+  currentCount: number,
+  clickedCard: Pick<GameViewCard, 'id' | 'templateId' | 'name'>,
+  summerAlreadyUnlocked: boolean
+): { nextCount: number; shouldUnlockSummer: boolean } {
+  if (summerAlreadyUnlocked || !isDarikChaosCard(clickedCard)) {
+    return { nextCount: 0, shouldUnlockSummer: false };
+  }
+  const next = currentCount + 1;
+  if (next >= DARIK_CHAOS_CLICK_TARGET) {
+    return { nextCount: 0, shouldUnlockSummer: true };
+  }
+  return { nextCount: next, shouldUnlockSummer: false };
+}
+
 /**
  * Pure filtering function for collection cards.
  */
@@ -77,7 +118,7 @@ export function filterCollectionCards(
 ): GameViewCard[] {
   const targetRarity = filters.rarity === 'ALL' ? 'ALL' : normalizeCardRarity(filters.rarity);
   return cards.filter((card) => {
-    const isBuiltIn = BUILT_IN_CARD_IDS.has(card.templateId) || BUILT_IN_CARD_IDS.has(card.id);
+    const isBuiltIn = isBuiltInOrSecretCard(card);
     if (filters.source === 'OFFICIAL' && !isBuiltIn) return false;
     if (filters.source === 'IMPORTED' && isBuiltIn) return false;
     if (filters.dept !== 'ALL' && card.department !== filters.dept) return false;
@@ -101,9 +142,7 @@ export function filterCollectionCards(
  */
 export function calculateCollectionStats(cards: GameViewCard[]): CollectionStats {
   const total = cards.length;
-  const imported = cards.filter(
-    (c) => !BUILT_IN_CARD_IDS.has(c.templateId) && !BUILT_IN_CARD_IDS.has(c.id)
-  ).length;
+  const imported = cards.filter((c) => !isBuiltInOrSecretCard(c)).length;
   const official = total - imported;
   const supervisors = cards.filter((c) => isSupervisorCard(c)).length;
   const uniques = cards.filter((c) => isUniqueCard(c)).length;
@@ -357,8 +396,7 @@ export async function executePasswordProtectedCollectionRemoval({
   releaseLeasedArtwork,
 }: PasswordProtectedRemovalParams): Promise<PasswordProtectedRemovalResult> {
   if (
-    BUILT_IN_CARD_IDS.has(card.templateId) ||
-    BUILT_IN_CARD_IDS.has(card.id) ||
+    isBuiltInOrSecretCard(card) ||
     PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) ||
     PERMANENT_IMPORTED_CARD_IDS.has(card.id)
   ) {
@@ -391,7 +429,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
   bridge = cardBridge,
   progressService = storyProgressService,
 }) => {
-  const { cards, setCards, isLoading, loadError, diagnostics, controller } = useCardCollection(bridge);
+  const { cards, setCards, isLoading, loadError, diagnostics, controller, reload } = useCardCollection(bridge);
 
   const [selectedDept, setSelectedDept] = useState<Department | 'ALL'>('ALL');
   const [selectedRarity, setSelectedRarity] = useState<CardRarity | 'ALL'>('ALL');
@@ -400,6 +438,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<CardSortOption>('DEFAULT');
   const [, setStoryProgressTick] = useState(0);
+  const darikClickCountRef = useRef(0);
   const [inspectedState, setInspectedState] = useState<{
     card: GameViewCard;
     isLocked: boolean;
@@ -415,6 +454,18 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
       setStoryProgressTick((n) => n + 1);
     });
   }, [progressService]);
+
+  useEffect(() => {
+    return secretCardUnlockService.subscribe(() => {
+      void reload();
+    });
+  }, [reload]);
+
+  useEffect(() => {
+    return () => {
+      darikClickCountRef.current = 0;
+    };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -442,8 +493,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
   const handleDeleteCard = (cardToDelete: GameViewCard) => {
     // Built-in official and permanent imported cards cannot be removed
     if (
-      BUILT_IN_CARD_IDS.has(cardToDelete.templateId) ||
-      BUILT_IN_CARD_IDS.has(cardToDelete.id) ||
+      isBuiltInOrSecretCard(cardToDelete) ||
       PERMANENT_IMPORTED_CARD_IDS.has(cardToDelete.templateId) ||
       PERMANENT_IMPORTED_CARD_IDS.has(cardToDelete.id)
     ) {
@@ -835,8 +885,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-6">
               {filteredCards.map((card) => {
                 const cardKey = card.templateId || card.id;
-                const isImported =
-                  !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
+                const isImported = !isBuiltInOrSecretCard(card);
                 const isPermanentImported =
                   PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) || PERMANENT_IMPORTED_CARD_IDS.has(card.id);
                 const isUnlocked = availability.isCardUnlocked(cardKey);
@@ -854,13 +903,27 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                       <CardView
                         card={card}
                         size="standard"
-                        onClick={() =>
+                        onClick={() => {
+                          const summerUnlocked = secretCardUnlockService.isUnlocked(SECRET_CARD_ID.SUMMER);
+                          const step = advanceDarikClickCount(
+                            darikClickCountRef.current,
+                            card,
+                            summerUnlocked
+                          );
+                          darikClickCountRef.current = step.nextCount;
+                          if (step.shouldUnlockSummer) {
+                            const res = secretCardUnlockService.unlockSecretCard(SECRET_CARD_ID.SUMMER);
+                            if (res.newlyUnlocked) {
+                              emitSecretCardReveal(SECRET_CARD_ID.SUMMER);
+                            }
+                            return;
+                          }
                           setInspectedState({
                             card,
                             isLocked: !isUnlocked,
                             lockedHint: lockHint,
-                          })
-                        }
+                          });
+                        }}
                         onInspect={() =>
                           setInspectedState({
                             card,

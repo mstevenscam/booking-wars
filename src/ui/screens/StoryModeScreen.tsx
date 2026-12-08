@@ -36,6 +36,8 @@ import { getEncounterComicScene } from '../story/comic/comicRegistry';
 import type { ComicScene } from '../story/comic/comicSchema';
 import { cardBridge } from '../archive/cardBridge';
 import { OFFICIAL_SET_1_CARDS } from '../officialSet1';
+import { SECRET_CARD_ID } from '../secretCards';
+import { emitSecretCardReveal, secretCardUnlockService } from '../secretCardUnlockService';
 import { CardInspectorModal } from '../components/CardInspectorModal';
 import { CardView } from '../components/CardView';
 import {
@@ -234,6 +236,13 @@ export function resolveCampaignGuideCheckIn(
 
 export { resolvePortraitDisplayMode };
 
+export function isFirstVickySecretAvatarTarget(
+  encounterId: string,
+  opponentId?: string | null
+): boolean {
+  return encounterId === 's4-e3-boss-voss' && opponentId === 'vicky-kao';
+}
+
 /**
  * Renders opponent character portrait image when `portrait.src` is supplied,
  * falling back deterministically to the monogram badge if missing or `onError` fires.
@@ -245,6 +254,51 @@ export const StoryCharacterPortrait: React.FC<{
 }> = ({ portrait, alt, className }) => (
   <StoryPortraitImg portrait={portrait} alt={alt} className={className} />
 );
+
+/**
+ * Hook-owning portrait wrapper for Vicky Kao's first Story encounter avatar appearance.
+ * Kept separate so EncounterBriefingModal stays a pure function.
+ */
+const VickyFirstAvatarPortrait: React.FC<{
+  portrait: ResolvedPortrait;
+  alt: string;
+  className: string;
+}> = ({ portrait, alt, className }) => {
+  const [isUnlocked, setIsUnlocked] = useState<boolean>(() =>
+    secretCardUnlockService.isUnlocked(SECRET_CARD_ID.SECONDHAND_SPAGHETTI)
+  );
+
+  useEffect(() => {
+    setIsUnlocked(secretCardUnlockService.isUnlocked(SECRET_CARD_ID.SECONDHAND_SPAGHETTI));
+    return secretCardUnlockService.subscribe(() => {
+      setIsUnlocked(secretCardUnlockService.isUnlocked(SECRET_CARD_ID.SECONDHAND_SPAGHETTI));
+    });
+  }, []);
+
+  if (isUnlocked) {
+    return <StoryCharacterPortrait portrait={portrait} alt={alt} className={className} />;
+  }
+
+  const handleActivate = () => {
+    const res = secretCardUnlockService.unlockSecretCard(SECRET_CARD_ID.SECONDHAND_SPAGHETTI);
+    if (res.newlyUnlocked) {
+      emitSecretCardReveal(SECRET_CARD_ID.SECONDHAND_SPAGHETTI);
+    }
+    setIsUnlocked(true);
+  };
+
+  return (
+    <button
+      type="button"
+      data-testid="story-vicky-first-avatar-trigger"
+      aria-label={alt}
+      onClick={handleActivate}
+      className="bw-secret-vicky-shimmer relative rounded-xl p-0 border-0 bg-transparent cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 shrink-0"
+    >
+      <StoryCharacterPortrait portrait={portrait} alt={alt} className={className} />
+    </button>
+  );
+};
 
 export function formatActDisplayTitle(
   actLabel?: string,
@@ -2072,11 +2126,19 @@ export const EncounterBriefingModal: React.FC<EncounterBriefingModalProps> = ({
                   : 'border-slate-700/80 bg-slate-900/80',
             ].join(' ')}
           >
-            <StoryCharacterPortrait
-              portrait={portrait}
-              alt={`${opponent.name} portrait`}
-              className="w-16 h-[72px] rounded-xl border border-amber-400/60 text-base shadow-md"
-            />
+            {isFirstVickySecretAvatarTarget(encounter.id, opponent.id) ? (
+              <VickyFirstAvatarPortrait
+                portrait={portrait}
+                alt={`${opponent.name} portrait`}
+                className="w-16 h-[72px] rounded-xl border border-amber-400/60 text-base shadow-md"
+              />
+            ) : (
+              <StoryCharacterPortrait
+                portrait={portrait}
+                alt={`${opponent.name} portrait`}
+                className="w-16 h-[72px] rounded-xl border border-amber-400/60 text-base shadow-md"
+              />
+            )}
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-black text-amber-200">{opponent.name}</h3>

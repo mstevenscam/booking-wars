@@ -62,6 +62,7 @@ export const OFFICIAL_CARD_ARTWORK: Record<string, string> = {
  */
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { resolvePermanentImportedArtworkByCardId } from '../permanentImportedPack';
+import { getSecretCardArtworkPath } from '../secretCards';
 
 export function resolveCardArtwork(
   cardIdOrTemplateId: string,
@@ -73,6 +74,10 @@ export function resolveCardArtwork(
   const cleanId = (cardIdOrTemplateId || '').toLowerCase().trim();
   if (OFFICIAL_CARD_ARTWORK[cleanId]) {
     return resolvePublicAssetUrl(OFFICIAL_CARD_ARTWORK[cleanId]);
+  }
+  const secretArt = getSecretCardArtworkPath(cleanId);
+  if (secretArt) {
+    return resolvePublicAssetUrl(secretArt);
   }
   const permanentUrl = resolvePermanentImportedArtworkByCardId(cardIdOrTemplateId, 'FRONT');
   if (permanentUrl) {

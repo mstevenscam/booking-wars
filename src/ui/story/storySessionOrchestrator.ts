@@ -32,6 +32,7 @@ import {
 import {
   computeVictoryOutcome,
   evaluateCampaignProgress,
+  resolveUnlockedStoryCardIds,
 } from './storyProgression';
 import { isRandomProgressionCampaign } from './storyRandomProgression';
 import { StoryProgressService, storyProgressService } from './storyProgressService';
@@ -304,6 +305,16 @@ export function processStoryMatchOutcome(
       eligibleCardIds
     );
 
+    const unlockedAfterWin = new Set([
+      ...resolveUnlockedStoryCardIds(campaign, prevProgress, eligibleCardIds),
+      ...outcome.newlyUnlockedCardIds,
+    ]);
+    const targetEligibleIds = prevProgress?.randomProgression?.eligibleCardIds ?? eligibleCardIds;
+    const allEligibleUnlockedAfterWin =
+      isRandom &&
+      targetEligibleIds.length > 0 &&
+      targetEligibleIds.every((id) => unlockedAfterWin.has(id));
+
     const saveResult = progressService.recordEncounterVictory({
       campaignId: campaign.id,
       contentVersion: campaign.contentVersion,
@@ -313,7 +324,8 @@ export function processStoryMatchOutcome(
       unlockedCardIds: outcome.newlyUnlockedCardIds,
       claimRandomRewardEncounterId:
         isRandom && !outcome.isReplay ? session.context.encounterId : undefined,
-      markCollectionCompleted: isRandom && outcome.completesCampaign,
+      markCollectionCompleted:
+        isRandom && (outcome.completesCampaign || allEligibleUnlockedAfterWin),
       turnCount: gameState.turnNumber,
     });
 

@@ -12,11 +12,13 @@ import {
   MemoryStoryStore,
   STORY_PROGRESS_STORAGE_KEY,
   STORY_RANDOM_PROGRESSION_VERSION,
+  STORY_REWARD_CARDS_PER_VICTORY,
   StoryKeyValueStore,
   StoryProgressService,
   buildEphemeralProvidedStarterDeck,
   computeVictoryOutcome,
   createInitialRandomProgressionState,
+  distributeRemainingCardsAcrossEncounters,
   executeStoryEncounterLaunch,
   getCardUnlockHintMap,
   getEligibleStoryCardCatalog,
@@ -29,6 +31,7 @@ import {
   validateExplicitStoryDeckChoice,
   validateStoryCustomDeckPool,
 } from '../../story';
+import { SeededPRNG } from '../aiDeckBuilder';
 import { cardBridge } from '../cardBridge';
 import { LiveGameController, executeAppLaunchMatch, validateRosterForMatch } from '../matchBridge';
 import {
@@ -76,6 +79,7 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
     for (const seed of [101, 2026, 48821, 999991]) {
       const rp = createInitialRandomProgressionState({ campaign, catalog, seed });
       assert.equal(rp.unlockSystemVersion, STORY_RANDOM_PROGRESSION_VERSION);
+      assert.equal(rp.rewardBatchSize, STORY_REWARD_CARDS_PER_VICTORY);
       assert.equal(rp.seed, seed >>> 0);
       assert.equal(rp.eligibleCardIds.length, 102);
 
@@ -113,23 +117,35 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
       assert.equal(new Set(combined).size, 102);
       assert.deepEqual(new Set(combined), new Set(rp.eligibleCardIds));
 
-      // 6. Batch sizes differ by at most 1 across 24 encounters
+      // 6. Reward batches award 8 per victory until exhausted, then partial final batch, then 0
       const batchSizes = batchEntries.map(([, ids]) => ids.length);
-      const minSize = Math.min(...batchSizes);
-      const maxSize = Math.max(...batchSizes);
-      assert.ok(maxSize - minSize <= 1, `Unbalanced batches for seed ${seed}: ${batchSizes.join(',')}`);
+      const remainingCount = rp.eligibleCardIds.length - rp.initialUnlockedCardIds.length;
+      const fullEightBatches = Math.floor(remainingCount / 8);
+      const finalPartialCount = remainingCount % 8;
+      for (let idx = 0; idx < batchSizes.length; idx++) {
+        if (idx < fullEightBatches) {
+          assert.equal(batchSizes[idx], 8, `Encounter ${idx} should award 8 cards for seed ${seed}`);
+        } else if (idx === fullEightBatches && finalPartialCount > 0) {
+          assert.equal(
+            batchSizes[idx],
+            finalPartialCount,
+            `Encounter ${idx} should award final partial batch of ${finalPartialCount} for seed ${seed}`
+          );
+        } else {
+          assert.equal(batchSizes[idx], 0, `Encounter ${idx} after collection completion should award 0`);
+        }
+      }
 
-      // Official & Imported cards are both distributed across campaign halves (no total clustering)
-      const firstHalfImported = batchEntries
-        .slice(0, 12)
+      // Official & Imported cards are both distributed across active reward batches
+      const activeBatches = batchEntries.filter(([, ids]) => ids.length > 0);
+      const totalImportedRewards = activeBatches
         .flatMap(([, ids]) => ids)
         .filter((id) => !isOfficialStoryCardId(id)).length;
-      const firstHalfOfficial = batchEntries
-        .slice(0, 12)
+      const totalOfficialRewards = activeBatches
         .flatMap(([, ids]) => ids)
         .filter((id) => isOfficialStoryCardId(id)).length;
-      assert.ok(firstHalfImported > 10, 'Imported cards should appear generously in first half');
-      assert.ok(firstHalfOfficial >= 2, 'Official cards should appear in first half');
+      assert.ok(totalImportedRewards > 20, 'Imported cards should participate across reward batches');
+      assert.ok(totalOfficialRewards > 5, 'Official cards should participate across reward batches');
     }
   });
 
@@ -288,8 +304,9 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
     );
     controller.reset();
 
-    // 8 & 12. First-time encounter 1 victory grants exact assigned batch and becomes immediately usable
+    // 8 & 12. First-time encounter 1 victory grants exact assigned 8-card batch and becomes immediately usable
     const expectedBatch1 = rp.encounterRewardBatches[enc1.id];
+    assert.equal(expectedBatch1.length, 8);
     const win1Launch = await executeStoryEncounterLaunch({
       campaignId: campaign.id,
       stageId: stage1.id,
@@ -315,6 +332,7 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
     assert.equal(win1Outcome.processed, true);
     if (win1Outcome.processed) {
       assert.equal(win1Outcome.summary.saveSucceeded, true);
+      assert.equal(win1Outcome.summary.newlyUnlockedCardIds?.length, 8);
       assert.deepEqual(win1Outcome.summary.newlyUnlockedCardIds, expectedBatch1);
     }
     controller.reset();
@@ -371,9 +389,12 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
     assert.equal(replayOutcome.isReplay, true);
     assert.deepEqual(replayOutcome.newlyUnlockedCardIds, []);
 
-    // 13. Complete remaining 23 encounters -> all 102 eligible cards unlocked & collectionCompleted = true
+    // 13. Complete remaining 23 encounters -> each awards its exact batch (8 / partial / 0 once complete)
+    const awardedHistory: string[] = [...expectedBatch1];
+    let sawFullCompletionMidCampaign = false;
     const allEncounters = campaign.stages.flatMap((s) => s.encounters.map((e) => ({ stage: s, enc: e })));
     for (const { stage, enc } of allEncounters.slice(1)) {
+      const expectedBatch = rp.encounterRewardBatches[enc.id] ?? [];
       const l = await executeStoryEncounterLaunch({
         campaignId: campaign.id,
         stageId: stage.id,
@@ -392,9 +413,23 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
         progressService: svc2,
       });
       assert.equal(out.processed, true);
+      if (out.processed) {
+        assert.deepEqual(out.summary.newlyUnlockedCardIds, expectedBatch);
+        if (expectedBatch.length === 0) {
+          assert.equal(
+            svc2.getCampaignProgress(campaign.id)!.randomProgression?.collectionCompleted,
+            true,
+            'Once collection reaches 100%, remaining encounters award nothing and mark collectionCompleted'
+          );
+          sawFullCompletionMidCampaign = true;
+        }
+        awardedHistory.push(...(out.summary.newlyUnlockedCardIds ?? []));
+      }
       controller.reset();
     }
 
+    assert.equal(sawFullCompletionMidCampaign, true);
+    assert.equal(new Set(awardedHistory).size, awardedHistory.length, 'No card awarded twice');
     const finalProgress = svc2.getCampaignProgress(campaign.id)!;
     assert.equal(finalProgress.randomProgression?.collectionCompleted, true);
     const finalUnlocked = resolveUnlockedStoryCardIds(campaign, finalProgress, rp.eligibleCardIds);
@@ -602,5 +637,224 @@ describe('Story Mode Random Card Unlock Progression (102 Official + Imported Cat
       assert.deepEqual(failOutcome.summary.newlyUnlockedCardIds, []);
     }
     controller.reset();
+  });
+
+  test('17. Batch distributor handles exact multiples of 8, < 8 remaining, and 0 remaining cards cleanly', () => {
+    const catalog = getEligibleStoryCardCatalog();
+    const allIds = catalog.map((c) => c.templateId);
+    const encIds = FALL_OF_THE_BOOKING_CENTRE_CAMPAIGN.stages.flatMap((s) =>
+      s.encounters.map((e) => e.id)
+    );
+
+    // Exact multiple of 8 (16 remaining -> [8, 8, 0, ...])
+    const exact16Batches = distributeRemainingCardsAcrossEncounters({
+      eligibleCardIds: allIds,
+      initialUnlockedCardIds: allIds.slice(0, allIds.length - 16),
+      encounterIds: encIds,
+      prng: new SeededPRNG(11),
+    });
+    assert.deepEqual(
+      encIds.map((id) => exact16Batches[id].length),
+      [8, 8, ...new Array(22).fill(0)]
+    );
+
+    // Fewer than 8 remaining (5 remaining -> [5, 0, ...])
+    const under8Batches = distributeRemainingCardsAcrossEncounters({
+      eligibleCardIds: allIds,
+      initialUnlockedCardIds: allIds.slice(0, allIds.length - 5),
+      encounterIds: encIds,
+      prng: new SeededPRNG(22),
+    });
+    assert.deepEqual(
+      encIds.map((id) => under8Batches[id].length),
+      [5, ...new Array(23).fill(0)]
+    );
+
+    // 0 remaining -> all empty batches
+    const zeroBatches = distributeRemainingCardsAcrossEncounters({
+      eligibleCardIds: allIds,
+      initialUnlockedCardIds: allIds,
+      encounterIds: encIds,
+      prng: new SeededPRNG(33),
+    });
+    assert.deepEqual(
+      encIds.map((id) => zeroBatches[id].length),
+      new Array(24).fill(0)
+    );
+  });
+
+  test('18. Existing pre-8-card saves migrate future unclaimed rewards deterministically to 8 per victory without losing or rerolling earned unlocks', async () => {
+    const campaign = FALL_OF_THE_BOOKING_CENTRE_CAMPAIGN;
+    const baseRp = createInitialRandomProgressionState({ campaign, seed: 777777 });
+    const encIds = campaign.stages.flatMap((s) => s.encounters.map((e) => e.id));
+
+    // Construct an old 3–4 card/encounter distribution from the remaining pool (pre-8-card schema without rewardBatchSize)
+    const startSet = new Set(baseRp.initialUnlockedCardIds);
+    const oldRemaining = baseRp.eligibleCardIds.filter((id) => !startSet.has(id));
+    const oldBatches: Record<string, string[]> = {};
+    const baseOldSize = Math.floor(oldRemaining.length / encIds.length);
+    const oldRem = oldRemaining.length % encIds.length;
+    let cursor = 0;
+    for (let i = 0; i < encIds.length; i++) {
+      const sz = baseOldSize + (i < oldRem ? 1 : 0);
+      oldBatches[encIds[i]] = oldRemaining.slice(cursor, cursor + sz);
+      cursor += sz;
+    }
+
+    const enc1 = encIds[0];
+    const enc2 = encIds[1];
+    const enc3 = encIds[2];
+    const unlockedBeforeMigration = [
+      ...baseRp.initialUnlockedCardIds,
+      ...oldBatches[enc1],
+      ...oldBatches[enc2],
+    ];
+    const revealedSubsetBeforeMigration = [oldBatches[enc1][0], oldBatches[enc1][1]];
+    const customSavedDeckCards = baseRp.startingDeck.cards.map((c) => ({ ...c }));
+
+    const preMigrationPayload = {
+      version: 1,
+      savedAt: '2026-12-08T08:00:00.000Z',
+      activeCampaignId: campaign.id,
+      campaigns: {
+        [campaign.id]: {
+          campaignId: campaign.id,
+          lastPlayedContentVersion: campaign.contentVersion,
+          startedAt: '2026-12-08T08:00:00.000Z',
+          updatedAt: '2026-12-08T09:00:00.000Z',
+          playerName: 'Veteran Clerk',
+          playerNameLockedAt: '2026-12-08T08:00:00.000Z',
+          completedStageIds: [],
+          completedEncounterIds: [enc1, enc2],
+          unlockedRewardIds: [],
+          unlockedCardIds: unlockedBeforeMigration,
+          revealedCardIds: revealedSubsetBeforeMigration,
+          storyCampaignDeck: {
+            name: 'Veteran Roster',
+            cards: customSavedDeckCards,
+            updatedAt: '2026-12-08T08:30:00.000Z',
+          },
+          randomProgression: {
+            unlockSystemVersion: STORY_RANDOM_PROGRESSION_VERSION,
+            seed: baseRp.seed,
+            startingDeck: baseRp.startingDeck,
+            initialUnlockedCardIds: baseRp.initialUnlockedCardIds,
+            eligibleCardIds: baseRp.eligibleCardIds,
+            encounterRewardBatches: oldBatches,
+            claimedRewardEncounterIds: [enc1, enc2],
+            collectionCompleted: false,
+            initializedAt: baseRp.initializedAt,
+          },
+          flags: { customFlag: 'keep-me' },
+          encounterStats: {
+            [enc1]: { attempts: 1, wins: 1, bestTurnCount: 5, lastPlayedAt: '2026-12-08T08:15:00.000Z' },
+            [enc2]: { attempts: 2, wins: 1, bestTurnCount: 7, lastPlayedAt: '2026-12-08T08:45:00.000Z' },
+          },
+          preferredPlayerDeckId: getStoryCustomDeckId(campaign.id),
+        },
+      },
+    };
+
+    const store = new MemoryStoryStore();
+    store.setItem(STORY_PROGRESS_STORAGE_KEY, JSON.stringify(preMigrationPayload));
+
+    const svc1 = new StoryProgressService({ store });
+    const load1 = svc1.loadAll();
+    assert.equal(load1.recovered, false, 'Valid pre-8-card save must migrate cleanly without corruption recovery');
+    assert.equal(svc1.getRecoveryEntries().length, 0);
+
+    const migratedRecord = svc1.getCampaignProgress(campaign.id)!;
+    const migratedRp = migratedRecord.randomProgression!;
+    assert.equal(migratedRp.rewardBatchSize, STORY_REWARD_CARDS_PER_VICTORY);
+    assert.equal(migratedRecord.playerName, 'Veteran Clerk');
+    assert.deepEqual(migratedRecord.completedEncounterIds, [enc1, enc2]);
+    assert.deepEqual(migratedRecord.revealedCardIds, revealedSubsetBeforeMigration);
+    assert.deepEqual(migratedRecord.storyCampaignDeck?.cards, customSavedDeckCards);
+    assert.deepEqual(migratedRecord.flags, { customFlag: 'keep-me' });
+
+    // Earned batches & unlocked cards stay intact
+    assert.deepEqual(migratedRp.encounterRewardBatches[enc1], oldBatches[enc1]);
+    assert.deepEqual(migratedRp.encounterRewardBatches[enc2], oldBatches[enc2]);
+    assert.deepEqual(new Set(migratedRecord.unlockedCardIds), new Set(unlockedBeforeMigration));
+
+    // Future unclaimed encounters now hold deterministic 8-card batches + partial + trailing 0s
+    const expectedRemainingCount = 102 - new Set(unlockedBeforeMigration).size;
+    const unclaimedEncIds = encIds.slice(2);
+    const fullFutureEights = Math.floor(expectedRemainingCount / 8);
+    const partialFutureCount = expectedRemainingCount % 8;
+    for (let i = 0; i < unclaimedEncIds.length; i++) {
+      const sz = migratedRp.encounterRewardBatches[unclaimedEncIds[i]].length;
+      if (i < fullFutureEights) {
+        assert.equal(sz, 8);
+      } else if (i === fullFutureEights && partialFutureCount > 0) {
+        assert.equal(sz, partialFutureCount);
+      } else {
+        assert.equal(sz, 0);
+      }
+    }
+
+    // Total cover of all 102 cards with zero duplicates
+    const futureCards = unclaimedEncIds.flatMap((id) => migratedRp.encounterRewardBatches[id]);
+    assert.equal(futureCards.length, expectedRemainingCount);
+    assert.equal(
+      new Set([...unlockedBeforeMigration, ...futureCards]).size,
+      102
+    );
+
+    // Persisted schedule stays bit-for-bit identical across reloads (never rerolled)
+    const svc2 = new StoryProgressService({ store });
+    const reloadedRecord = svc2.getCampaignProgress(campaign.id)!;
+    assert.deepEqual(reloadedRecord.randomProgression, migratedRp);
+
+    // Winning encounter 3 grants its exact migrated 8-card batch; replaying enc1 grants nothing
+    const win3Outcome = computeVictoryOutcome(
+      campaign,
+      reloadedRecord,
+      enc3,
+      migratedRp.eligibleCardIds
+    );
+    assert.equal(win3Outcome.isReplay, false);
+    assert.equal(win3Outcome.newlyUnlockedCardIds.length, 8);
+    assert.deepEqual(win3Outcome.newlyUnlockedCardIds, migratedRp.encounterRewardBatches[enc3]);
+
+    const replay1Outcome = computeVictoryOutcome(
+      campaign,
+      reloadedRecord,
+      enc1,
+      migratedRp.eligibleCardIds
+    );
+    assert.equal(replay1Outcome.isReplay, true);
+    assert.deepEqual(replay1Outcome.newlyUnlockedCardIds, []);
+
+    // Migrating an already-completed pre-8-card save preserves all 24 batches and sets rewardBatchSize = 8
+    const allCompletedStore = new MemoryStoryStore();
+    allCompletedStore.setItem(
+      STORY_PROGRESS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        savedAt: '2026-12-08T08:00:00.000Z',
+        activeCampaignId: campaign.id,
+        campaigns: {
+          [campaign.id]: {
+            ...preMigrationPayload.campaigns[campaign.id],
+            completedStageIds: campaign.stages.map((s) => s.id),
+            completedEncounterIds: [...encIds],
+            unlockedCardIds: [...baseRp.eligibleCardIds],
+            randomProgression: {
+              ...preMigrationPayload.campaigns[campaign.id].randomProgression,
+              claimedRewardEncounterIds: [...encIds],
+              collectionCompleted: true,
+            },
+          },
+        },
+      })
+    );
+    const completedSvc = new StoryProgressService({ store: allCompletedStore });
+    const completedLoad = completedSvc.loadAll();
+    assert.equal(completedLoad.recovered, false);
+    const completedRp = completedSvc.getCampaignProgress(campaign.id)!.randomProgression!;
+    assert.equal(completedRp.rewardBatchSize, 8);
+    assert.equal(completedRp.collectionCompleted, true);
+    assert.deepEqual(completedRp.encounterRewardBatches, oldBatches);
   });
 });

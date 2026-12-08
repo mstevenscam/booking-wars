@@ -27,6 +27,7 @@ import {
   OFFICIAL_ABILITIES_CATALOG,
   AbilityDefinition 
 } from '../../engine/abilities';
+import { SECRET_CARD_IDS } from '../secretCards';
 
 export type CardValidationCategory =
   | 'VALID_PLAYABLE'
@@ -171,7 +172,7 @@ export class CardCompatibilityValidator {
 
     const isOfficialPlayable = Boolean(options?.allowOfficialPlayable && card.source === 'OFFICIAL');
     const reserved = options?.reservedIds || BUILT_IN_CARD_IDS;
-    if ((!isOfficialPlayable && reserved.has(cardId)) || RESERVED_SYSTEM_IDS.has(cardId)) {
+    if ((!isOfficialPlayable && (reserved.has(cardId) || SECRET_CARD_IDS.has(cardId))) || RESERVED_SYSTEM_IDS.has(cardId)) {
       return {
         category: 'ID_COLLISION',
         isPlayable: false,

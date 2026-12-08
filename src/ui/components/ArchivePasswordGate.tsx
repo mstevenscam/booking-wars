@@ -12,6 +12,8 @@ import React, { useState } from 'react';
 import { Lock, ShieldAlert, Unlock } from 'lucide-react';
 
 const ARCHIVE_ACCESS_CODE = '8044';
+const SECRET_DISCOVERY_CODE = '69';
+const MASTER_UNLOCK_ALL_CODE = '6473895140';
 
 /**
  * Shared single-source-of-truth validation for the Archive & Collection management access code.
@@ -21,15 +23,27 @@ export function verifyArchiveAccessCode(code: string): boolean {
   return typeof code === 'string' && code.trim() === ARCHIVE_ACCESS_CODE;
 }
 
+export function isSecretArchivePassword(code: string): boolean {
+  return typeof code === 'string' && code.trim() === SECRET_DISCOVERY_CODE;
+}
+
+export function isMasterUnlockAllPassword(code: string): boolean {
+  return typeof code === 'string' && code.trim() === MASTER_UNLOCK_ALL_CODE;
+}
+
 export interface ArchivePasswordGateProps {
   isUnlocked: boolean;
   onUnlock: () => void;
+  onSecretCodeMatch?: () => boolean;
+  onMasterUnlockAllCodeMatch?: () => boolean;
   children: React.ReactNode;
 }
 
 export const ArchivePasswordGate: React.FC<ArchivePasswordGateProps> = ({
   isUnlocked,
   onUnlock,
+  onSecretCodeMatch,
+  onMasterUnlockAllCodeMatch,
   children,
 }) => {
   const [input, setInput] = useState('');
@@ -45,6 +59,16 @@ export const ArchivePasswordGate: React.FC<ArchivePasswordGateProps> = ({
       setError(null);
       setInput('');
       onUnlock();
+      return;
+    }
+    if (isSecretArchivePassword(input) && onSecretCodeMatch?.()) {
+      setError(null);
+      setInput('');
+      return;
+    }
+    if (isMasterUnlockAllPassword(input) && onMasterUnlockAllCodeMatch?.()) {
+      setError(null);
+      setInput('');
       return;
     }
     setError('Incorrect access code. Archive remains locked.');
