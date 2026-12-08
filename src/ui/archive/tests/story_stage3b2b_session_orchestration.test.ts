@@ -699,6 +699,7 @@ describe('Story Mode Stage 3B.2B — App Session Orchestration & Exactly-Once Ou
       controller,
       difficulty: 'TECHNOLOGIST',
       battlefield: 'FILM_STUDIO',
+      skipGlobalUnlockCheck: true,
       onSuccess: () => {
         activeSession = null;
       },

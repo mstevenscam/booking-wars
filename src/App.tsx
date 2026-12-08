@@ -19,6 +19,11 @@ import { savedDeckService, SavedDeckService, SavedDeck } from './ui/archive/save
 import { settingsService } from './ui/settingsService';
 import { audioManager } from './ui/audio/audioManager';
 import { TopNavigation } from './ui/components/TopNavigation';
+import { CinematicOpeningIntro } from './ui/components/arena/CinematicOpeningIntro';
+import {
+  markOpeningIntroSeen,
+  shouldAutoPlayOpeningIntro,
+} from './ui/components/arena/openingIntroStorage';
 import { BattlefieldScreen } from './ui/screens/BattlefieldScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
 import { DEFAULT_STORY_CAMPAIGN_ID, StoryModeScreen } from './ui/screens/StoryModeScreen';
@@ -36,15 +41,18 @@ import {
   StoryProgressService,
   buildEphemeralProvidedStarterDeck,
   buildStoryCustomDeck,
+  buildStoryRandomStartingDeck,
   campaignRegistry,
   evaluateCampaignProgress,
   executeStoryEncounterLaunch,
   getCardUnlockHintMap,
   getStoryCustomDeckId,
+  isRandomProgressionCampaign,
   processStoryMatchOutcome,
   resolveUnlockedStoryCardIds,
   storyProgressService,
 } from './ui/story';
+import { cardBridge } from './ui/archive/cardBridge';
 import { OFFICIAL_SET_1_CARDS } from './ui/officialSet1';
 import { ensureExistingPlaceholderLoreMigrated } from './ui/archive/defaultLorePhrases';
 import { AlertCircle, X } from 'lucide-react';
@@ -298,9 +306,19 @@ export function resolveStoryDeckBuilderContext(params: {
   if (!activeCampaign) return undefined;
 
   const progress = progressSvc.getCampaignProgress(activeCampaign.id);
+  const isRandom = isRandomProgressionCampaign(progress);
+  const eligibleIds = isRandom
+    ? Array.from(
+        new Set([
+          ...(progress?.randomProgression?.eligibleCardIds ?? []),
+          ...cardBridge.getStaticPlayableCatalogSync().map((c) => c.templateId),
+        ])
+      )
+    : officialCardIds;
   const existingCustom = buildStoryCustomDeck(activeCampaign, progress);
+  const randomFallback = isRandom ? buildStoryRandomStartingDeck(activeCampaign, progress) : null;
   const starterFallback = buildEphemeralProvidedStarterDeck(activeCampaign);
-  const initialDeck = existingCustom || (starterFallback
+  const initialDeck = existingCustom || randomFallback || (starterFallback
     ? {
         ...starterFallback,
         id: getStoryCustomDeckId(activeCampaign.id),
@@ -317,8 +335,9 @@ export function resolveStoryDeckBuilderContext(params: {
   return {
     campaignId: activeCampaign.id,
     campaignTitle: activeCampaign.title,
-    unlockedCardIds: resolveUnlockedStoryCardIds(activeCampaign, progress, officialCardIds),
-    unlockHints: getCardUnlockHintMap(activeCampaign),
+    lockAllUnownedCards: isRandom,
+    unlockedCardIds: resolveUnlockedStoryCardIds(activeCampaign, progress, eligibleIds),
+    unlockHints: getCardUnlockHintMap(activeCampaign, progress),
     initialDeck,
     onSaveStoryDeck: ({ name, cards }) =>
       progressSvc.saveStoryCampaignDeck({
@@ -337,6 +356,22 @@ export default function App() {
     import.meta.env.DEV &&
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('audio-audition') === '1';
+
+  const [showOpeningIntro, setShowOpeningIntro] = useState<boolean>(() =>
+    shouldAutoPlayOpeningIntro({ isDevAuditionMode })
+  );
+  const [openingIntroRunId, setOpeningIntroRunId] = useState<number>(0);
+
+  const handleOpeningIntroComplete = () => {
+    markOpeningIntroSeen();
+    setShowOpeningIntro(false);
+  };
+
+  const handleReplayOpeningTitle = () => {
+    setActiveScreen('MAIN_MENU');
+    setOpeningIntroRunId((prev) => prev + 1);
+    setShowOpeningIntro(true);
+  };
 
   const [activeScreen, setActiveScreen] = useState<VisualScreenType>('MAIN_MENU');
   const [gameState, setGameState] = useState<VisualGameState>(liveGameController.getState());
@@ -793,6 +828,7 @@ export default function App() {
           <SettingsScreen
             onResetDemo={handleResetDemo}
             onLoadDemoBattlefield={handleLoadDemoBattlefield}
+            onReplayOpeningTitle={handleReplayOpeningTitle}
           />
         )}
 
@@ -825,6 +861,14 @@ export default function App() {
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
         </div>
+      )}
+
+      {/* First-Launch / Replay Cinematic Opening Title Sequence (layered cleanly over mounted Main Menu) */}
+      {showOpeningIntro && !isDevAuditionMode && (
+        <CinematicOpeningIntro
+          key={openingIntroRunId}
+          onComplete={handleOpeningIntroComplete}
+        />
       )}
 
       {/* Pre-Launch Validation Error Dialog */}

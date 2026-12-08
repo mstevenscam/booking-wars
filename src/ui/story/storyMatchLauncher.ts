@@ -575,6 +575,7 @@ export async function launchStoryEncounter(
       controller,
       difficulty: encounter.difficulty,
       battlefield: battlefieldTheme,
+      skipGlobalUnlockCheck: true,
       onSuccess,
       onError,
     });

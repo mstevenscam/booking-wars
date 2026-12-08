@@ -184,6 +184,7 @@ describe('P1 New Game Difficulty & Battlefield Arena Configuration Suite', () =>
         isDeployingRef,
         controller,
         deckService,
+        skipGlobalUnlockCheck: true,
         onSuccess: () => { launchedSuccess = true; },
       });
 

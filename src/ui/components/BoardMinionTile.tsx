@@ -472,24 +472,36 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
       {/* STAT MEDALLIONS (Hearthstone-style bottom corner jewels) */}
 
       {/* Attack (Efficiency) Medallion — Bottom Left Sword */}
-      <div 
-        className="absolute -bottom-1 -left-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full bg-gradient-to-br from-yellow-500 via-amber-600 to-red-700 border-2 border-amber-200 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]"
+      <div
+        data-testid="minion-attack-medallion"
+        className="absolute -bottom-1 -left-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full bg-gradient-to-br from-yellow-500 via-amber-600 to-red-700 border-2 border-amber-200 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
         title={`Attack: ${card.attack ?? card.efficiency}`}
       >
         <span className="leading-none drop-shadow">{card.attack ?? card.efficiency}</span>
       </div>
 
-      {/* Stamina (Health) Medallion — Bottom Right Shield */}
-      <div 
-        className={`absolute -bottom-1 -right-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full border-2 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)] ${
-          hasBuffer 
-            ? 'bg-gradient-to-br from-cyan-400 via-blue-600 to-cyan-800 border-cyan-200 ring-2 ring-cyan-400/80 animate-pulse' 
-            : 'bg-gradient-to-br from-emerald-400 via-green-600 to-teal-800 border-emerald-200'
-        }`}
-        title={`Health: ${card.health ?? card.stamina} / ${card.maxHealth ?? card.maxStamina}${hasBuffer ? ` (+${card.healthBuffer ?? card.staminaBuffer} Buffer)` : ''}`}
-      >
-        <span className="leading-none drop-shadow">{card.health ?? card.stamina}</span>
-      </div>
+      {/* Stamina (Health) Medallion — Bottom Right Shield (Green full, Crimson wounded, Cyan shielded buffer) */}
+      {(() => {
+        const curHp = Number(card.health ?? card.stamina ?? 0);
+        const maxHp = Number(card.maxHealth ?? card.maxStamina ?? curHp);
+        const isWounded = curHp < maxHp;
+        const medallionState = hasBuffer ? 'buffer' : isWounded ? 'damaged' : 'full';
+        const medallionStyle = hasBuffer
+          ? 'bg-gradient-to-br from-cyan-400 via-blue-600 to-cyan-800 border-cyan-200 ring-2 ring-cyan-400/80 animate-pulse'
+          : isWounded
+            ? 'bg-gradient-to-br from-rose-500 via-red-600 to-rose-900 border-rose-200 ring-1 ring-rose-400/60'
+            : 'bg-gradient-to-br from-emerald-400 via-green-600 to-teal-800 border-emerald-200';
+        return (
+          <div
+            data-testid="minion-health-medallion"
+            data-health-state={medallionState}
+            className={`absolute -bottom-1 -right-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full border-2 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] ${medallionStyle}`}
+            title={`Health: ${curHp} / ${maxHp}${hasBuffer ? ` (+${card.healthBuffer ?? card.staminaBuffer} Buffer)` : ''}`}
+          >
+            <span className="leading-none drop-shadow">{curHp}</span>
+          </div>
+        );
+      })()}
 
       {/* Option A Ablative Buffer Tag */}
       {hasBuffer && (

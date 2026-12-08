@@ -11,6 +11,7 @@
 
 import { CampaignDefinition, StoryEncounter, StoryReward, StoryStage } from './schema';
 import { CampaignProgressRecord } from './storyProgressService';
+import { isRandomProgressionCampaign } from './storyRandomProgression';
 
 export type StoryNodeStatus = 'LOCKED' | 'AVAILABLE' | 'CURRENT' | 'COMPLETED';
 
@@ -96,8 +97,25 @@ export function getCampaignStarterPoolIds(campaign: CampaignDefinition): string[
 }
 
 export function getCardUnlockHintMap(
-  campaign: CampaignDefinition
+  campaign: CampaignDefinition,
+  progress?: CampaignProgressRecord | null
 ): Record<string, { label: string; encounterId?: string; stageId?: string }> {
+  if (isRandomProgressionCampaign(progress)) {
+    const rp = progress!.randomProgression!;
+    const hints: Record<string, { label: string; encounterId?: string; stageId?: string }> = {};
+    for (const [encounterId, cardIds] of Object.entries(rp.encounterRewardBatches)) {
+      for (const cardId of cardIds) {
+        if (!hints[cardId]) {
+          hints[cardId] = {
+            label: 'Win Story Encounters to Unlock',
+            encounterId,
+          };
+        }
+      }
+    }
+    return hints;
+  }
+
   const hints: Record<string, { label: string; encounterId?: string; stageId?: string }> = {};
   for (const stage of campaign.stages) {
     for (const enc of stage.encounters) {
@@ -233,9 +251,37 @@ export function reconcileRetroactiveUnlocks(
 export function resolveUnlockedStoryCardIds(
   campaign: CampaignDefinition,
   progress?: CampaignProgressRecord | null,
-  officialCardIds: readonly string[] = []
+  eligibleCardIds: readonly string[] = []
 ): string[] {
-  return reconcileRetroactiveUnlocks(campaign, progress, officialCardIds).unlockedCardIds;
+  if (isRandomProgressionCampaign(progress)) {
+    const rp = progress!.randomProgression!;
+    const evaluation = evaluateCampaignProgress(campaign, progress);
+    const unlocked = new Set<string>([
+      ...rp.initialUnlockedCardIds,
+      ...(progress?.unlockedCardIds ?? []),
+    ]);
+
+    const claimedOrClearedEncs = new Set<string>([
+      ...rp.claimedRewardEncounterIds,
+      ...evaluation.completedEncounterIds,
+    ]);
+    for (const encId of claimedOrClearedEncs) {
+      const batch = rp.encounterRewardBatches[encId];
+      if (Array.isArray(batch)) {
+        for (const cid of batch) {
+          unlocked.add(cid);
+        }
+      }
+    }
+
+    if (rp.collectionCompleted || evaluation.isCampaignCompleted) {
+      for (const cid of rp.eligibleCardIds) unlocked.add(cid);
+      for (const cid of eligibleCardIds) unlocked.add(cid);
+    }
+
+    return Array.from(unlocked);
+  }
+  return reconcileRetroactiveUnlocks(campaign, progress, eligibleCardIds).unlockedCardIds;
 }
 
 function getOrderedStages(campaign: CampaignDefinition): StoryStage[] {
@@ -594,7 +640,7 @@ export function computeVictoryOutcome(
   campaign: CampaignDefinition,
   progress: CampaignProgressRecord | null | undefined,
   encounterId: string,
-  officialCardIds: readonly string[] = []
+  eligibleCardIds: readonly string[] = []
 ): VictoryOutcomePlan {
   const orderedStages = getOrderedStages(campaign);
   const { validCompletedEncounterSet, validUnlockedRewardSet, flags } = collectValidSets(
@@ -617,7 +663,11 @@ export function computeVictoryOutcome(
     throw new Error(`Encounter "${encounterId}" not found in campaign "${campaign.id}".`);
   }
 
-  const isReplay = validCompletedEncounterSet.has(encounterId);
+  const isRandom = isRandomProgressionCampaign(progress);
+  const rp = isRandom ? progress!.randomProgression! : null;
+  const isReplay =
+    validCompletedEncounterSet.has(encounterId) ||
+    Boolean(rp && rp.claimedRewardEncounterIds.includes(encounterId));
   const nextCompletedEncounters = new Set(validCompletedEncounterSet);
   nextCompletedEncounters.add(encounterId);
 
@@ -631,10 +681,12 @@ export function computeVictoryOutcome(
 
   const candidateRewardIds: string[] = [];
   for (const reward of targetEncounter.rewards ?? []) {
+    if (isRandom && reward.type === 'CARD_UNLOCK') continue;
     candidateRewardIds.push(reward.id);
   }
   if (stageNowComplete) {
     for (const reward of targetStage.rewards ?? []) {
+      if (isRandom && reward.type === 'CARD_UNLOCK') continue;
       candidateRewardIds.push(reward.id);
     }
   }
@@ -642,6 +694,7 @@ export function computeVictoryOutcome(
   const allCampaignCleared = isCampaignClearedByStages(orderedStages, nextCompletedStages);
   if (allCampaignCleared) {
     for (const reward of campaign.completionRewards ?? []) {
+      if (isRandom && reward.type === 'CARD_UNLOCK') continue;
       candidateRewardIds.push(reward.id);
     }
   }
@@ -656,22 +709,32 @@ export function computeVictoryOutcome(
   }
 
   const prevUnlockedCardSet = new Set(
-    resolveUnlockedStoryCardIds(campaign, progress, officialCardIds)
+    resolveUnlockedStoryCardIds(campaign, progress, eligibleCardIds)
   );
   const candidateCardIds: string[] = [];
-  const collectRewardCards = (rewards?: StoryReward[]) => {
-    for (const r of rewards ?? []) {
-      if (r.type === 'CARD_UNLOCK' && seenNew.has(r.id)) {
-        candidateCardIds.push(...r.cardIds);
+  if (isRandom && rp) {
+    if (!isReplay) {
+      const batch = rp.encounterRewardBatches[encounterId] ?? [];
+      candidateCardIds.push(...batch);
+      if (allCampaignCleared) {
+        candidateCardIds.push(...rp.eligibleCardIds, ...eligibleCardIds);
       }
     }
-  };
-  collectRewardCards(targetEncounter.rewards);
-  if (stageNowComplete) collectRewardCards(targetStage.rewards);
-  if (allCampaignCleared) {
-    collectRewardCards(campaign.completionRewards);
-    if (campaign.deckPolicy.fullUnlockOnCompletion) {
-      candidateCardIds.push(...officialCardIds);
+  } else {
+    const collectRewardCards = (rewards?: StoryReward[]) => {
+      for (const r of rewards ?? []) {
+        if (r.type === 'CARD_UNLOCK' && seenNew.has(r.id)) {
+          candidateCardIds.push(...r.cardIds);
+        }
+      }
+    };
+    collectRewardCards(targetEncounter.rewards);
+    if (stageNowComplete) collectRewardCards(targetStage.rewards);
+    if (allCampaignCleared) {
+      collectRewardCards(campaign.completionRewards);
+      if (campaign.deckPolicy.fullUnlockOnCompletion) {
+        candidateCardIds.push(...eligibleCardIds);
+      }
     }
   }
   const newlyUnlockedCardIds: string[] = [];

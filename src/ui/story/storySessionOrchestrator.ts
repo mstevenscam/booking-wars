@@ -19,6 +19,7 @@ import {
   liveGameController,
 } from '../archive/matchBridge';
 import { SavedDeck, SavedDeckService, savedDeckService } from '../archive/savedDeckService';
+import { cardBridge } from '../archive/cardBridge';
 import { OFFICIAL_SET_1_CARDS } from '../officialSet1';
 import { VisualGameState } from '../types';
 import { CampaignRegistry, campaignRegistry } from './campaignRegistry';
@@ -32,6 +33,7 @@ import {
   computeVictoryOutcome,
   evaluateCampaignProgress,
 } from './storyProgression';
+import { isRandomProgressionCampaign } from './storyRandomProgression';
 import { StoryProgressService, storyProgressService } from './storyProgressService';
 
 export interface ActiveStorySession {
@@ -285,12 +287,21 @@ export function processStoryMatchOutcome(
   const recordedAt = nowFn();
 
   if (gameState.winner === 'PLAYER') {
-    const officialCardIds = OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);
+    const isRandom = isRandomProgressionCampaign(prevProgress);
+    const eligibleCardIds = isRandom
+      ? Array.from(
+          new Set([
+            ...(prevProgress?.randomProgression?.eligibleCardIds ?? []),
+            ...cardBridge.getStaticPlayableCatalogSync().map((c) => c.templateId),
+          ])
+        )
+      : OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);
+
     const outcome = computeVictoryOutcome(
       campaign,
       prevProgress,
       session.context.encounterId,
-      officialCardIds
+      eligibleCardIds
     );
 
     const saveResult = progressService.recordEncounterVictory({
@@ -300,6 +311,9 @@ export function processStoryMatchOutcome(
       completedStageId: outcome.completedStageId,
       rewardIds: outcome.newlyClaimedRewardIds,
       unlockedCardIds: outcome.newlyUnlockedCardIds,
+      claimRandomRewardEncounterId:
+        isRandom && !outcome.isReplay ? session.context.encounterId : undefined,
+      markCollectionCompleted: isRandom && outcome.completesCampaign,
       turnCount: gameState.turnNumber,
     });
 

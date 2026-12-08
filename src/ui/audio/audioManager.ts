@@ -907,6 +907,40 @@ export class AudioManager {
     return spec;
   }
 
+  /**
+   * Plays a restrained metallic impact cue during the cinematic opening title reveal
+   * using an existing approved library asset, failing silently if autoplay is blocked.
+   */
+  public playOpeningTitleImpact(): boolean {
+    try {
+      const vol = this.shouldPlaySfx('opening-title-impact');
+      if (vol <= 0 || this.sfxEngineMode === 'SYNTH_V1') return false;
+      const ctx = this.getOrCreateLibraryAudioContext(this.customAudioContextFactory);
+      if (!ctx || ctx.state === 'suspended') return false;
+      const asset = getLibraryAssetById('mecha_illidan_impact');
+      if (!asset) return false;
+
+      const spec: SfxPlaybackSpec = {
+        soundId: 'opening_title_impact',
+        assetId: asset.assetId,
+        assetPath: asset.assetPath,
+        filename: asset.filename,
+        descriptiveName: asset.descriptiveName,
+        eventId: 'CARD_DEPLOY_SIGNATURE',
+        gain: 0.36,
+        playbackRate: 0.92,
+        offsetSec: 0,
+        maxDurationSec: 2.2,
+        fadeOutSec: 0.6,
+        reason: 'Cinematic opening title logo impact cue',
+      };
+      this.lastPlayedSfxSpec = spec;
+      return this.libraryPlayer.playSpec(spec, vol, undefined, false);
+    } catch {
+      return false;
+    }
+  }
+
   public resetMatchHealthTracker(): void {
     this.healthTracker = null;
     this.outcomeDucked = false;

@@ -126,6 +126,44 @@ export class CardBridge {
   }
 
   /**
+   * Synchronously converts all active permanent imported cards into UI GameViewCard
+   * objects using bundled public artwork URLs (zero IndexedDB reads).
+   */
+  public getPermanentImportedCardsSync(): GameViewCard[] {
+    if (!this.includePermanentImportedPack) return [];
+    const valid: GameViewCard[] = [];
+    const seenIds = new Set<string>();
+    for (const playable of PERMANENT_IMPORTED_CARDS) {
+      if (playable.isActive === false) continue;
+      const report = this.validator.validate(playable, {
+        reservedIds: BUILT_IN_CARD_IDS,
+        existingPlayableIds: seenIds,
+      });
+      if (!report.isPlayable || report.category !== 'VALID_PLAYABLE') {
+        continue;
+      }
+      seenIds.add(playable.playableCardId);
+      if (playable.archiveId) {
+        this.cardArchiveMap.set(playable.playableCardId, playable.archiveId);
+      }
+      const permanentUrl = playable.archiveId
+        ? resolvePermanentImportedArtwork(playable.archiveId, 'FRONT')
+        : null;
+      const imageUrl = permanentUrl || resolveCardArtwork(playable.playableCardId) || undefined;
+      valid.push(this.buildGameViewCardFromPlayable(playable, imageUrl));
+    }
+    return valid;
+  }
+
+  /**
+   * Returns all static built-in playable cards (Official Set 1 + Permanent Imported Pack)
+   * synchronously without requiring IndexedDB access.
+   */
+  public getStaticPlayableCatalogSync(): GameViewCard[] {
+    return [...this.getOfficialSet1Cards(), ...this.getPermanentImportedCardsSync()];
+  }
+
+  /**
    * Returns an active official built-in card by its id or templateId, or null if not found.
    */
   public getBuiltInCard(idOrTemplateId: string): GameViewCard | null {
@@ -389,6 +427,13 @@ export class CardBridge {
       }
     }
 
+    return this.buildGameViewCardFromPlayable(playable, imageUrl);
+  }
+
+  private buildGameViewCardFromPlayable(
+    playable: PlayableCardDefinition,
+    imageUrl?: string
+  ): GameViewCard {
     const keywords = Array.isArray(playable.keywords) ? [...playable.keywords] : [];
     const isGuard = Boolean(
       playable.cardType === 'CHARACTER' &&

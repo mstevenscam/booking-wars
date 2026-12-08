@@ -28,6 +28,7 @@ export const STORY_PROGRESS_STORAGE_KEY = 'booking_wars_story_progress_v1' as co
 export const STORY_PROGRESS_RECOVERY_KEY = 'booking_wars_story_progress_recovery_v1' as const;
 export const STORY_STORAGE_PROBE_KEY = '__bw_story_probe__' as const;
 export const STORY_PROGRESS_SCHEMA_VERSION = 1 as const;
+export const STORY_RANDOM_PROGRESSION_VERSION = 1 as const;
 export const STORY_PROGRESS_MAX_RECOVERY_ENTRIES = 5 as const;
 export const STORY_PLAYER_NAME_MAX_LENGTH = 32 as const;
 
@@ -72,6 +73,18 @@ export interface StoryCustomDeckRecord {
   updatedAt: string;
 }
 
+export interface StoryRandomProgressionState {
+  unlockSystemVersion: typeof STORY_RANDOM_PROGRESSION_VERSION;
+  seed: number;
+  startingDeck: StoryCustomDeckRecord;
+  initialUnlockedCardIds: string[];
+  eligibleCardIds: string[];
+  encounterRewardBatches: Record<string, string[]>;
+  claimedRewardEncounterIds: string[];
+  collectionCompleted: boolean;
+  initializedAt: string;
+}
+
 export interface CampaignProgressRecord {
   campaignId: string;
   lastPlayedContentVersion: string;
@@ -83,7 +96,9 @@ export interface CampaignProgressRecord {
   completedEncounterIds: string[];
   unlockedRewardIds: string[];
   unlockedCardIds?: string[];
+  revealedCardIds?: string[];
   storyCampaignDeck?: StoryCustomDeckRecord | null;
+  randomProgression?: StoryRandomProgressionState | null;
   flags: Record<string, string | boolean | number>;
   encounterStats: Record<string, EncounterProgressStats>;
   preferredPlayerDeckId?: string | null;
@@ -214,6 +229,109 @@ function sanitizeEncounterStats(value: unknown, nowIso: string): Record<string, 
   return out;
 }
 
+function sanitizeStoryCustomDeckRecord(
+  raw: unknown,
+  fallbackName: string,
+  nowIso: string
+): StoryCustomDeckRecord | null {
+  if (!isPlainObject(raw) || !Array.isArray(raw.cards)) return null;
+  const validCards: Array<{ cardId: string; quantity: number }> = [];
+  for (const c of raw.cards) {
+    if (isPlainObject(c) && typeof c.cardId === 'string' && c.cardId.trim().length > 0) {
+      const qty = Math.max(1, Math.min(2, Math.floor(Number(c.quantity) || 1)));
+      validCards.push({ cardId: c.cardId.trim(), quantity: qty });
+    }
+  }
+  if (validCards.length === 0) return null;
+  return {
+    name:
+      typeof raw.name === 'string' && raw.name.trim().length > 0
+        ? raw.name.trim()
+        : fallbackName,
+    cards: validCards,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : nowIso,
+  };
+}
+
+function isValidStoryCustomDeckShape(value: unknown): boolean {
+  return (
+    isPlainObject(value) &&
+    typeof value.name === 'string' &&
+    Array.isArray(value.cards) &&
+    value.cards.every(
+      (c) =>
+        isPlainObject(c) &&
+        typeof c.cardId === 'string' &&
+        c.cardId.trim().length > 0 &&
+        typeof c.quantity === 'number' &&
+        Number.isInteger(c.quantity) &&
+        c.quantity >= 1 &&
+        c.quantity <= 2
+    )
+  );
+}
+
+function validateAndSanitizeRandomProgression(
+  raw: unknown,
+  nowIso: string
+): { valid: boolean; value: StoryRandomProgressionState | null | undefined } {
+  if (raw === undefined) return { valid: true, value: undefined };
+  if (raw === null) return { valid: true, value: null };
+  if (!isPlainObject(raw)) return { valid: false, value: null };
+
+  const versionOk = raw.unlockSystemVersion === STORY_RANDOM_PROGRESSION_VERSION;
+  const seedOk = typeof raw.seed === 'number' && Number.isFinite(raw.seed);
+  const deckOk = isValidStoryCustomDeckShape(raw.startingDeck);
+  const initOk = isValidStringArray(raw.initialUnlockedCardIds);
+  const eligibleOk = isValidStringArray(raw.eligibleCardIds);
+  const batchesOk =
+    isPlainObject(raw.encounterRewardBatches) &&
+    Object.values(raw.encounterRewardBatches).every((list) => isValidStringArray(list));
+  const claimedOk = isValidStringArray(raw.claimedRewardEncounterIds);
+  const completedOk = typeof raw.collectionCompleted === 'boolean';
+  const initAtOk = typeof raw.initializedAt === 'string';
+
+  const valid =
+    versionOk &&
+    seedOk &&
+    deckOk &&
+    initOk &&
+    eligibleOk &&
+    batchesOk &&
+    claimedOk &&
+    completedOk &&
+    initAtOk;
+
+  const sanitizedDeck = sanitizeStoryCustomDeckRecord(raw.startingDeck, 'Campaign Starting Roster', nowIso);
+  if (!sanitizedDeck) {
+    return { valid: false, value: null };
+  }
+
+  const sanitizedBatches: Record<string, string[]> = {};
+  if (isPlainObject(raw.encounterRewardBatches)) {
+    for (const [encId, list] of Object.entries(raw.encounterRewardBatches)) {
+      if (encId && Array.isArray(list)) {
+        sanitizedBatches[encId] = sanitizeStringArray(list);
+      }
+    }
+  }
+
+  return {
+    valid,
+    value: {
+      unlockSystemVersion: STORY_RANDOM_PROGRESSION_VERSION,
+      seed: seedOk ? (raw.seed as number) : 0,
+      startingDeck: sanitizedDeck,
+      initialUnlockedCardIds: sanitizeStringArray(raw.initialUnlockedCardIds),
+      eligibleCardIds: sanitizeStringArray(raw.eligibleCardIds),
+      encounterRewardBatches: sanitizedBatches,
+      claimedRewardEncounterIds: sanitizeStringArray(raw.claimedRewardEncounterIds),
+      collectionCompleted: Boolean(raw.collectionCompleted),
+      initializedAt: initAtOk ? (raw.initializedAt as string) : nowIso,
+    },
+  };
+}
+
 function normalizePayloadV1(
   rawPayload: StoryProgressPayloadV1,
   nowIso: string
@@ -265,22 +383,13 @@ function normalizePayloadV1(
       (typeof r.playerNameLockedAt === 'string' && r.playerNameLockedAt.trim().length > 0);
     const unlockedCardsValid =
       r.unlockedCardIds === undefined || isValidStringArray(r.unlockedCardIds);
+    const revealedCardsValid =
+      r.revealedCardIds === undefined || isValidStringArray(r.revealedCardIds);
     const storyDeckValid =
       r.storyCampaignDeck === undefined ||
       r.storyCampaignDeck === null ||
-      (isPlainObject(r.storyCampaignDeck) &&
-        typeof r.storyCampaignDeck.name === 'string' &&
-        Array.isArray(r.storyCampaignDeck.cards) &&
-        r.storyCampaignDeck.cards.every(
-          (c) =>
-            isPlainObject(c) &&
-            typeof c.cardId === 'string' &&
-            c.cardId.trim().length > 0 &&
-            typeof c.quantity === 'number' &&
-            Number.isInteger(c.quantity) &&
-            c.quantity >= 1 &&
-            c.quantity <= 2
-        ));
+      isValidStoryCustomDeckShape(r.storyCampaignDeck);
+    const randomProgCheck = validateAndSanitizeRandomProgression(r.randomProgression, nowIso);
 
     if (
       !campaignIdValid ||
@@ -296,7 +405,9 @@ function normalizePayloadV1(
       !playerNameValid ||
       !playerNameLockedAtValid ||
       !unlockedCardsValid ||
-      !storyDeckValid
+      !revealedCardsValid ||
+      !storyDeckValid ||
+      !randomProgCheck.valid
     ) {
       hadMalformedNestedFields = true;
     }
@@ -307,30 +418,8 @@ function normalizePayloadV1(
     let sanitizedStoryDeck: StoryCustomDeckRecord | null | undefined = undefined;
     if (r.storyCampaignDeck === null) {
       sanitizedStoryDeck = null;
-    } else if (isPlainObject(r.storyCampaignDeck) && Array.isArray(r.storyCampaignDeck.cards)) {
-      const validCards: Array<{ cardId: string; quantity: number }> = [];
-      for (const c of r.storyCampaignDeck.cards) {
-        if (isPlainObject(c) && typeof c.cardId === 'string' && c.cardId.trim().length > 0) {
-          const qty = Math.max(1, Math.min(2, Math.floor(Number(c.quantity) || 1)));
-          validCards.push({ cardId: c.cardId.trim(), quantity: qty });
-        }
-      }
-      sanitizedStoryDeck =
-        validCards.length > 0
-          ? {
-              name:
-                typeof r.storyCampaignDeck.name === 'string' && r.storyCampaignDeck.name.trim().length > 0
-                  ? r.storyCampaignDeck.name.trim()
-                  : 'Campaign Roster',
-              cards: validCards,
-              updatedAt:
-                typeof r.storyCampaignDeck.updatedAt === 'string'
-                  ? r.storyCampaignDeck.updatedAt
-                  : nowIso,
-            }
-          : null;
     } else if (r.storyCampaignDeck !== undefined) {
-      sanitizedStoryDeck = null;
+      sanitizedStoryDeck = sanitizeStoryCustomDeckRecord(r.storyCampaignDeck, 'Campaign Roster', nowIso);
     }
 
     const resolvedStartedAt = startedAtValid ? (r.startedAt as string) : nowIso;
@@ -363,7 +452,9 @@ function normalizePayloadV1(
       completedEncounterIds: sanitizeStringArray(r.completedEncounterIds),
       unlockedRewardIds: sanitizeStringArray(r.unlockedRewardIds),
       ...(r.unlockedCardIds !== undefined ? { unlockedCardIds: sanitizeStringArray(r.unlockedCardIds) } : {}),
+      ...(r.revealedCardIds !== undefined ? { revealedCardIds: sanitizeStringArray(r.revealedCardIds) } : {}),
       ...(sanitizedStoryDeck !== undefined ? { storyCampaignDeck: sanitizedStoryDeck } : {}),
+      ...(randomProgCheck.value !== undefined ? { randomProgression: randomProgCheck.value } : {}),
       flags: sanitizeFlagsRecord(r.flags),
       encounterStats: sanitizeEncounterStats(r.encounterStats, nowIso),
       preferredPlayerDeckId:
@@ -460,6 +551,7 @@ export class StoryProgressService {
   private isPersistent: boolean;
   private nowFn: () => string;
   private pendingRecoveryEvent: StoryRecoveryEvent | null = null;
+  private listeners: Array<() => void> = [];
 
   constructor(options: { store?: StoryKeyValueStore; isPersistent?: boolean; nowFn?: () => string } = {}) {
     if (options.store) {
@@ -475,6 +567,30 @@ export class StoryProgressService {
 
   public isPersistentStore(): boolean {
     return this.isPersistent;
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.push(listener);
+    return () => {
+      this.listeners = this.listeners.filter((l) => l !== listener);
+    };
+  }
+
+  private notifyListeners(): void {
+    for (const listener of [...this.listeners]) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber callback errors
+      }
+    }
+    try {
+      if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+        window.dispatchEvent(new CustomEvent('bw-story-progress-updated'));
+      }
+    } catch {
+      // Ignore environments without CustomEvent/window
+    }
   }
 
   public getPendingRecoveryEvent(): StoryRecoveryEvent | null {
@@ -624,6 +740,7 @@ export class StoryProgressService {
     try {
       payload.savedAt = this.nowFn();
       this.store.setItem(STORY_PROGRESS_STORAGE_KEY, JSON.stringify(payload));
+      this.notifyListeners();
       return { success: true, isPersistent: this.isPersistent };
     } catch (err) {
       return {
@@ -654,6 +771,8 @@ export class StoryProgressService {
     campaignId: string;
     contentVersion: string;
     playerName: string;
+    randomProgression?: StoryRandomProgressionState;
+    preferredPlayerDeckId?: string | null;
   }): StoryCampaignProfileInitResult {
     const normalized = normalizeStoryPlayerName(params.playerName);
     if (!normalized) {
@@ -683,11 +802,44 @@ export class StoryProgressService {
       };
     }
 
+    const isBrandNewCampaign = !existing;
     const record = this.ensureCampaignRecord(payload, params.campaignId, params.contentVersion);
     payload.activeCampaignId = params.campaignId;
     const lockedAt = this.nowFn();
     record.playerName = normalized;
     record.playerNameLockedAt = lockedAt;
+
+    // Only apply random progression setup to genuinely new campaigns; preserve legacy saves untouched
+    if (isBrandNewCampaign && params.randomProgression) {
+      const rp = params.randomProgression;
+      const clonedBatches: Record<string, string[]> = {};
+      for (const [encId, list] of Object.entries(rp.encounterRewardBatches)) {
+        clonedBatches[encId] = [...list];
+      }
+      record.randomProgression = {
+        unlockSystemVersion: rp.unlockSystemVersion,
+        seed: rp.seed,
+        startingDeck: {
+          name: rp.startingDeck.name,
+          cards: rp.startingDeck.cards.map((c) => ({ cardId: c.cardId, quantity: c.quantity })),
+          updatedAt: rp.startingDeck.updatedAt,
+        },
+        initialUnlockedCardIds: [...rp.initialUnlockedCardIds],
+        eligibleCardIds: [...rp.eligibleCardIds],
+        encounterRewardBatches: clonedBatches,
+        claimedRewardEncounterIds: [...rp.claimedRewardEncounterIds],
+        collectionCompleted: rp.collectionCompleted,
+        initializedAt: rp.initializedAt,
+      };
+      record.unlockedCardIds = [...rp.initialUnlockedCardIds];
+      record.storyCampaignDeck = {
+        name: rp.startingDeck.name,
+        cards: rp.startingDeck.cards.map((c) => ({ cardId: c.cardId, quantity: c.quantity })),
+        updatedAt: rp.startingDeck.updatedAt,
+      };
+      record.preferredPlayerDeckId =
+        params.preferredPlayerDeckId ?? `story_custom_${params.campaignId}`;
+    }
 
     const res = this.savePayload(payload);
     return {
@@ -739,6 +891,8 @@ export class StoryProgressService {
     completedStageId?: string;
     rewardIds?: string[];
     unlockedCardIds?: string[];
+    claimRandomRewardEncounterId?: string;
+    markCollectionCompleted?: boolean;
     setFlags?: Record<string, string | boolean | number>;
     turnCount?: number;
   }): StorySaveResult & { newlyClaimedRewardIds: string[]; newlyUnlockedCardIds: string[] } {
@@ -771,6 +925,18 @@ export class StoryProgressService {
           record.unlockedCardIds.push(cardId);
           newlyUnlockedCardIds.push(cardId);
         }
+      }
+    }
+
+    if (record.randomProgression) {
+      if (
+        params.claimRandomRewardEncounterId &&
+        !record.randomProgression.claimedRewardEncounterIds.includes(params.claimRandomRewardEncounterId)
+      ) {
+        record.randomProgression.claimedRewardEncounterIds.push(params.claimRandomRewardEncounterId);
+      }
+      if (params.markCollectionCompleted) {
+        record.randomProgression.collectionCompleted = true;
       }
     }
 
@@ -931,6 +1097,50 @@ export class StoryProgressService {
     const trimmed = typeof params.deckId === 'string' ? params.deckId.trim() : '';
     record.preferredPlayerDeckId = trimmed.length > 0 ? trimmed : null;
 
+    const res = this.savePayload(payload);
+    return {
+      ...res,
+      recoveredFromCorruption: recovered,
+      recoveryPreserved,
+    };
+  }
+
+  /**
+   * Presentation-only persistence for which newly unlocked cards have played their gift reveal.
+   * Never creates a new campaign and never grants, revokes, or modifies card unlock availability.
+   */
+  public markStoryCardsRevealed(params: {
+    campaignId: string;
+    cardIds: readonly string[];
+  }): StorySaveResult {
+    const { payload, recovered, recoveryPreserved } = this.loadAll();
+    const record = payload.campaigns[params.campaignId];
+    if (!record) {
+      return {
+        success: false,
+        isPersistent: this.isPersistent,
+        recoveredFromCorruption: recovered,
+        recoveryPreserved,
+      };
+    }
+    if (!Array.isArray(record.revealedCardIds)) {
+      record.revealedCardIds = [];
+    }
+    let changed = false;
+    for (const cardId of params.cardIds) {
+      if (typeof cardId === 'string' && cardId.length > 0 && !record.revealedCardIds.includes(cardId)) {
+        record.revealedCardIds.push(cardId);
+        changed = true;
+      }
+    }
+    if (!changed) {
+      return {
+        success: true,
+        isPersistent: this.isPersistent,
+        recoveredFromCorruption: recovered,
+        recoveryPreserved,
+      };
+    }
     const res = this.savePayload(payload);
     return {
       ...res,

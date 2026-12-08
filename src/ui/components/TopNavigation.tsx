@@ -52,15 +52,17 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     <header
       className={`sticky top-0 z-40 w-full border-b backdrop-blur-md px-2 sm:px-3 xl:px-6 py-1.5 sm:py-2 flex items-center justify-between gap-2 transition-colors ${
         isArenaMenu
-          ? 'bg-[#090c13]/75 border-[#b98b3a]/35'
-          : 'bg-slate-950/95 border-slate-800/80'
+          ? 'bg-[#090c13]/80 border-[#b98b3a]/35'
+          : 'bg-slate-950/95 border-[#b98b3a]/25'
       }`}
     >
       {/* Brand Title */}
       <div className="flex items-center gap-2 xl:gap-3 shrink-0">
-        <div 
+        <button
+          type="button"
           onClick={() => onSelectScreen('MAIN_MENU')}
-          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group shrink-0"
+          aria-label="Return to Booking Wars Main Menu"
+          className="flex items-center gap-1.5 sm:gap-2 cursor-pointer group shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 text-left"
         >
           <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-amber-500 to-amber-700 flex items-center justify-center shadow-md border border-amber-400/30 group-hover:scale-105 transition-transform shrink-0">
             <Sparkles className="w-4 h-4 text-slate-950" />
@@ -73,7 +75,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               The Battle for the Booking Centre
             </div>
           </div>
-        </div>
+        </button>
 
         {activeScreen === 'BATTLEFIELD' && (
           <>
@@ -112,11 +114,12 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
           return (
             <button
               key={item.screen}
+              type="button"
               onClick={() => onSelectScreen(item.screen)}
-              className={`flex items-center gap-1 xl:gap-1.5 px-1.5 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-colors shrink-0 whitespace-nowrap ${
+              className={`flex items-center gap-1 xl:gap-1.5 px-1.5 xl:px-2.5 2xl:px-3 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold transition-colors shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 ${
                 isActive
-                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900 border border-transparent'
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/45 shadow-[0_0_12px_rgba(245,158,11,0.2)]'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-900/90 border border-transparent'
               }`}
               title={item.label}
             >
@@ -135,7 +138,7 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
               type="button"
               data-testid="topnav-reset-demo-btn"
               onClick={onResetDemo}
-              className="ml-0.5 xl:ml-1.5 flex items-center gap-1 px-1.5 xl:px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold text-slate-400 hover:text-amber-300 bg-slate-900 hover:bg-slate-800 border border-slate-700/60 transition-colors shrink-0 whitespace-nowrap"
+              className="ml-0.5 xl:ml-1.5 flex items-center gap-1 px-1.5 xl:px-2.5 py-1.5 rounded-lg text-[11px] xl:text-xs font-bold text-slate-400 hover:text-amber-300 bg-slate-900 hover:bg-slate-800 border border-amber-500/30 transition-colors shrink-0 whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
               title={isDemo ? 'Reset battlefield demonstration to fresh state' : 'Reset current match to fresh state'}
             >
               <RefreshCw className="w-3 h-3 shrink-0" />

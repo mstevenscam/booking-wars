@@ -48,8 +48,10 @@ import { ActivePolicyDock, PolicyDockTransition } from '../components/ActivePoli
 import { CardInspectorModal } from '../components/CardInspectorModal';
 import { DeckChoiceModal } from '../components/DeckChoiceModal';
 import { CardView } from '../components/CardView';
+import { StoryGiftCardReveal } from '../components/story/StoryGiftCardReveal';
 import { cardBridge } from '../archive/cardBridge';
 import { BattlefieldCornerProp } from '../components/battlefields/BattlefieldThemeRenderer';
+import { getBattlefield2DBackground } from '../components/battlefields/battlefieldBackgroundRegistry';
 import { settingsService, BookingWarsSettings } from '../settingsService';
 import { audioManager } from '../audio/audioManager';
 import {
@@ -73,6 +75,7 @@ import {
   StoryReward,
   campaignRegistry,
   resolveStoryUx2Portrait,
+  storyProgressService,
 } from '../story';
 import { Box } from 'lucide-react';
 import { attachArenaModalFocusManager } from '../components/ui/ArenaModal';
@@ -308,9 +311,9 @@ export function resolveStoryFinishPresentation(params: {
     Array.isArray(matchedOutcome.newlyUnlockedCardIds) &&
     matchedOutcome.newlyUnlockedCardIds.length > 0
   ) {
-    const builtInCatalog = cardBridge.getBuiltInCards();
+    const staticCatalog = cardBridge.getStaticPlayableCatalogSync();
     const cardLookup = new Map<string, GameViewCard>();
-    for (const c of builtInCatalog) {
+    for (const c of staticCatalog) {
       cardLookup.set(c.templateId, c);
       cardLookup.set(c.id, c);
     }
@@ -715,9 +718,11 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     return false;
   });
 
-  // Gate 4B-4: 3D Battlefield Theme Override
+  // Gate 4B-4: Battlefield Theme Override (used in 3D & 2D background resolution)
   const [themeOverride, setThemeOverride] = useState<BattlefieldTheme | null>(null);
   const activeBattlefieldTheme: BattlefieldTheme = themeOverride ?? state.battlefieldTheme ?? 'FILM_STUDIO';
+  const active2DBackground =
+    viewMode === '2D' ? getBattlefield2DBackground(themeOverride ?? state.battlefieldTheme) : null;
 
   useEffect(() => {
     (window as any).__BW_SET_THEME__ = (theme: BattlefieldTheme) => {
@@ -2607,7 +2612,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 : timing.aiAttackLungeDurationMs
             }ms`,
           }}
-          className={`relative w-full hearthstone-board-chassis desk-wood-surround battlefield-table-tilted p-1 sm:p-2 shadow-2xl flex flex-col justify-between my-auto ${
+          className={`relative w-full hearthstone-board-chassis desk-wood-surround battlefield-table-tilted ${active2DBackground ? 'battlefield-chassis-campus' : ''} p-1 sm:p-2 shadow-2xl flex flex-col justify-between my-auto ${
           isBoardShuddering && clientSettings.screenShake && !prefersReducedMotion ? 'anim-board-shudder' : ''
         }`}>
           
@@ -2634,29 +2639,29 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
 
           {/* DIORAMA CORNER 1: TOP-LEFT (Outer flank at 2xl so it never overlaps Bay 1 at <=1440px) */}
           <div className="absolute top-2 -left-36 z-20 hidden 2xl:block">
-            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="TOP_LEFT" />
+            <BattlefieldCornerProp theme={themeOverride ?? state.battlefieldTheme} corner="TOP_LEFT" />
           </div>
 
           {/* DIORAMA CORNER 2: TOP-RIGHT (Outer flank at 2xl so it never overlaps Bay 5 at <=1440px) */}
           <div className="absolute top-2 -right-36 z-20 hidden 2xl:block">
-            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="TOP_RIGHT" />
+            <BattlefieldCornerProp theme={themeOverride ?? state.battlefieldTheme} corner="TOP_RIGHT" />
           </div>
 
           {/* DIORAMA CORNER 3: BOTTOM-LEFT (Outer flank at 2xl so it never overlaps Bay 1 at <=1440px) */}
           <div className="absolute bottom-2 -left-36 z-20 hidden 2xl:block">
-            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="BOTTOM_LEFT" />
+            <BattlefieldCornerProp theme={themeOverride ?? state.battlefieldTheme} corner="BOTTOM_LEFT" />
           </div>
 
           {/* DIORAMA CORNER 4: BOTTOM-RIGHT (Outer flank at 2xl so it never overlaps Bay 5 at <=1440px) */}
           <div className="absolute bottom-2 -right-36 z-20 hidden 2xl:block">
-            <BattlefieldCornerProp theme={state.battlefieldTheme} corner="BOTTOM_RIGHT" />
+            <BattlefieldCornerProp theme={themeOverride ?? state.battlefieldTheme} corner="BOTTOM_RIGHT" />
           </div>
 
           {/* WARM SANDSTONE PLAYING FIELD MAT (Non-overlapping 2-column flex layout: Main Board + Right Time Clock Rail) */}
           {/* Legacy responsive clamp tokens retained for regression compatibility: min-h-[96px] sm:min-h-[110px] md:min-h-[125px] lg:min-h-[135px] */}
           <div
             data-tutorial-target="battlefield-board"
-            className="w-full hearthstone-play-mat counter-mat-opponent counter-mat-player p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner"
+            className={`w-full hearthstone-play-mat counter-mat-opponent counter-mat-player ${active2DBackground ? active2DBackground.matTreatmentClass : ''} p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner`}
           >
             <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5">
             
@@ -3301,6 +3306,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     <div 
       ref={containerRef}
       data-combat-speed={timing.speed}
+      data-battlefield-theme={activeBattlefieldTheme}
+      data-battlefield-bg-mode={active2DBackground ? 'illustrated-2d' : 'legacy-css'}
       style={{
         touchAction: isAimingAttack ? 'none' : 'auto',
         ['--bw-anim-scale' as string]: String(timing.scale),
@@ -3315,45 +3322,67 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       }}
       className={`relative w-full flex-1 lg:h-full lg:max-h-full min-h-0 hearthstone-wood-table booking-centre-room flex flex-col justify-between overflow-y-auto overflow-x-hidden lg:overflow-hidden select-none pb-1 ${isAimingAttack ? 'touch-none' : ''}`}
     >
-      {/* Royal Blue Velvet Table Runner on Flank (Hearthstone Tablecloth) */}
-      <div className="absolute top-0 bottom-0 right-2 sm:right-8 w-28 sm:w-44 table-blue-runner pointer-events-none opacity-75 z-0 hidden md:block" />
+      {/* Stage 2: Theme-keyed Illustrated 2D Campus Environment Backdrop */}
+      {active2DBackground && (
+        <div
+          data-testid="battlefield-2d-backdrop"
+          aria-hidden="true"
+          className="absolute inset-0 z-0 pointer-events-none overflow-hidden"
+        >
+          <div
+            data-testid="battlefield-2d-backdrop-image"
+            className="absolute inset-0 battlefield-2d-illustrated-layer"
+            style={{ backgroundImage: `url("${active2DBackground.resolvedImageUrl}")` }}
+          />
+          <div className={`absolute inset-0 ${active2DBackground.scrimClass}`} />
+        </div>
+      )}
+
+      {/* Royal Blue Velvet Table Runner on Flank (Hearthstone Tablecloth — preserved on legacy themes only) */}
+      {!active2DBackground?.suppressLegacyRunner && (
+        <div className="absolute top-0 bottom-0 right-2 sm:right-8 w-28 sm:w-44 table-blue-runner pointer-events-none opacity-75 z-0 hidden md:block" />
+      )}
 
       {/* Overhead Board Spotlight Effect */}
       <div className="absolute inset-0 board-spotlight pointer-events-none" />
 
-      {/* Environmental Desk Atmosphere Details (Booking Centre Props) */}
-      <div className="absolute top-28 left-4 z-0 pointer-events-none hidden 2xl:block">
-        <div className="sticky-note-pink p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
-          <div className="font-bold border-b border-rose-300 pb-0.5 mb-1">AUDIT MEMO</div>
-          BNC cables returned without over-under coiling will lose Player Health!
-        </div>
-      </div>
-
-      <div className="absolute top-28 right-4 z-0 pointer-events-none hidden 2xl:block">
-        <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[9px] text-slate-300 max-w-[135px] font-mono shadow-xl">
-          <div className="text-amber-400 font-bold flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            STATION G-104
+      {/* Environmental Desk Atmosphere Details (Legacy theme props — suppressed when illustrated 2D theme opts out) */}
+      {!active2DBackground?.suppressLegacyStickyNotes && (
+        <>
+          <div className="absolute top-28 left-4 z-0 pointer-events-none hidden 2xl:block">
+            <div className="sticky-note-pink p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
+              <div className="font-bold border-b border-rose-300 pb-0.5 mb-1">AUDIT MEMO</div>
+              BNC cables returned without over-under coiling will lose Player Health!
+            </div>
           </div>
-          Master cage key checked out to Senior Archivist.
-        </div>
-      </div>
 
-      <div className="absolute bottom-40 left-4 z-0 pointer-events-none hidden 2xl:block">
-        <div className="sticky-note-yellow p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
-          <div className="font-bold border-b border-amber-300 pb-0.5 mb-1">DAVE'S BENCH</div>
-          "If gaffer tape cannot fix it, it's not broken enough."
-        </div>
-      </div>
-
-      <div className="absolute bottom-40 right-6 z-0 pointer-events-none hidden 2xl:block">
-        <div className="relative">
-          <div className="coffee-ring-stain -top-6 -left-4" />
-          <div className="calibration-tag px-2 py-1 rounded text-[8.5px] font-mono font-bold tracking-tight">
-            CALIBRATED 2026 · PASS
+          <div className="absolute top-28 right-4 z-0 pointer-events-none hidden 2xl:block">
+            <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-700/80 text-[9px] text-slate-300 max-w-[135px] font-mono shadow-xl">
+              <div className="text-amber-400 font-bold flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                STATION G-104
+              </div>
+              Master cage key checked out to Senior Archivist.
+            </div>
           </div>
-        </div>
-      </div>
+
+          <div className="absolute bottom-40 left-4 z-0 pointer-events-none hidden 2xl:block">
+            <div className="sticky-note-yellow p-2 rounded text-[9px] max-w-[130px] font-mono leading-tight shadow-lg">
+              <div className="font-bold border-b border-amber-300 pb-0.5 mb-1">DAVE'S BENCH</div>
+              "If gaffer tape cannot fix it, it's not broken enough."
+            </div>
+          </div>
+
+          <div className="absolute bottom-40 right-6 z-0 pointer-events-none hidden 2xl:block">
+            <div className="relative">
+              <div className="coffee-ring-stain -top-6 -left-4" />
+              <div className="calibration-tag px-2 py-1 rounded text-[8.5px] font-mono font-bold tracking-tight">
+                CALIBRATED 2026 · PASS
+              </div>
+            </div>
+          </div>
+        </>
+      )}
 
       {/* Targeting Arrow (Rendered dynamically when aiming attack) */}
       {isAimingAttack && arrowStart && (
@@ -4291,9 +4320,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       {/* OPPONENT COMPUTER AI TURN BANNER */}
       {(state.activePlayerSide === 'OPPONENT' || Boolean(aiStallWarning)) && !state.isMatchFinished && (
         <div className={`fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full ${
-          aiStallWarning ? 'bg-amber-950/95 border-amber-500/70' : 'bg-rose-950/90 border-rose-500/50'
-        } border shadow-2xl backdrop-blur-md flex items-center gap-2.5 animate-pulse pointer-events-none max-w-[90vw]`}>
-          <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${aiStallWarning ? 'bg-amber-400' : 'bg-rose-400'} animate-ping`} />
+          aiStallWarning ? 'bg-slate-950/95 border-amber-500/75' : 'bg-slate-950/95 border-rose-500/65'
+        } border shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center gap-2.5 pointer-events-none max-w-[90vw]`}>
+          <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${aiStallWarning ? 'bg-amber-400' : 'bg-rose-400'} animate-ping motion-reduce:animate-none`} />
           <span className={`text-[11px] font-mono font-bold tracking-wider truncate ${aiStallWarning ? 'text-amber-200' : 'text-rose-200'} uppercase`}>
             {aiStallWarning || 'Opponent is planning operational shift...'}
           </span>
@@ -4501,39 +4530,17 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
 
                 {/* Newly Unlocked Campaign Cards (shown ONLY on persisted non-replay victory) */}
                 {storyPresentation.newlyUnlockedCards.length > 0 && (
-                  <div
-                    data-testid="story-victory-card-unlocks"
-                    className="w-full rounded-xl border border-amber-500/45 bg-amber-950/25 p-3.5 text-left space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-[10px] font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>
-                          Newly Unlocked Card{storyPresentation.newlyUnlockedCards.length > 1 ? 's' : ''} ({storyPresentation.newlyUnlockedCards.length})
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-slate-300">Click card to inspect</span>
-                    </div>
-                    <div className="flex flex-wrap justify-center gap-3">
-                      {storyPresentation.newlyUnlockedCards.map((unlockedCard) => (
-                        <div
-                          key={unlockedCard.templateId}
-                          data-testid={`story-unlocked-card-${unlockedCard.templateId}`}
-                          className="flex flex-col items-center gap-1"
-                        >
-                          <CardView
-                            card={unlockedCard}
-                            size="compact"
-                            onClick={() => setInspectedCard(unlockedCard)}
-                            onInspect={() => setInspectedCard(unlockedCard)}
-                          />
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-200 text-[9px] font-black uppercase">
-                            NEW UNLOCK
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
+                  <StoryGiftCardReveal
+                    key={storyPresentation.outcome?.matchId ?? storyPresentation.context.encounterId}
+                    cards={storyPresentation.newlyUnlockedCards}
+                    onInspectCard={(card) => setInspectedCard(card)}
+                    onCardRevealed={(cardId) => {
+                      storyProgressService.markStoryCardsRevealed({
+                        campaignId: storyPresentation.context.campaignId,
+                        cardIds: [cardId],
+                      });
+                    }}
+                  />
                 )}
 
                 {/* Persistence Warning Banner (preserves victory while warning save failed) */}
@@ -4790,8 +4797,17 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 <h2 className="text-3xl sm:text-4xl font-black text-amber-100 tracking-tight drop-shadow">
                   SHIFT VICTORY
                 </h2>
-                <div className="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-xs font-mono font-bold tracking-wider uppercase">
-                  AUDIT PASSED
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-400/60 text-amber-300 text-xs font-mono font-bold tracking-wider uppercase">
+                    AUDIT PASSED
+                  </div>
+                  <div className="inline-block px-2.5 py-1 rounded-full bg-slate-950/80 border border-amber-500/35 text-amber-200/90 text-[10px] font-mono font-bold tracking-wider uppercase">
+                    {activeBattlefieldTheme === 'RENTAL_CENTRE'
+                      ? 'RENTAL CENTRE'
+                      : activeBattlefieldTheme === 'CHRISTMAS_FANTASY'
+                        ? 'DECEMBER CAMPUS'
+                        : 'FILM STUDIO'}
+                  </div>
                 </div>
                 <p className="text-xs text-amber-400 font-bold uppercase tracking-wider">
                   {state.player.name} preserved Player Health!
@@ -4824,7 +4840,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                     if (onStartFreshMatch) onStartFreshMatch();
                     else onResetDemo();
                   }}
-                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-amber-500/25 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-amber-500/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 cursor-pointer flex items-center justify-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>New Shift / Rematch</span>
@@ -4832,7 +4848,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 {onNavigateMainMenu && (
                   <button
                     onClick={onNavigateMainMenu}
-                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 cursor-pointer"
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
                   >
                     Return to Main Menu
                   </button>
@@ -4862,8 +4878,17 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 <h2 className="text-3xl sm:text-4xl font-black text-rose-100 tracking-tight drop-shadow">
                   SHIFT CITATION
                 </h2>
-                <div className="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/60 text-rose-300 text-xs font-mono font-bold tracking-wider uppercase">
-                  SHIFT CONCLUDED — AUDIT FAILED
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <div className="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/60 text-rose-300 text-xs font-mono font-bold tracking-wider uppercase">
+                    SHIFT CONCLUDED — AUDIT FAILED
+                  </div>
+                  <div className="inline-block px-2.5 py-1 rounded-full bg-slate-950/80 border border-rose-500/35 text-rose-200/90 text-[10px] font-mono font-bold tracking-wider uppercase">
+                    {activeBattlefieldTheme === 'RENTAL_CENTRE'
+                      ? 'RENTAL CENTRE'
+                      : activeBattlefieldTheme === 'CHRISTMAS_FANTASY'
+                        ? 'DECEMBER CAMPUS'
+                        : 'FILM STUDIO'}
+                  </div>
                 </div>
                 <p className="text-xs text-rose-400 font-bold uppercase tracking-wider">
                   {state.opponent.name} prevailed in the Booking Centre.
@@ -4896,7 +4921,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                     if (onStartFreshMatch) onStartFreshMatch();
                     else onResetDemo();
                   }}
-                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-rose-600/25 active:scale-95 cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-rose-600/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300 cursor-pointer flex items-center justify-center gap-2"
                 >
                   <RotateCcw className="w-4 h-4" />
                   <span>Retry Shift</span>
@@ -4904,7 +4929,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 {onNavigateMainMenu && (
                   <button
                     onClick={onNavigateMainMenu}
-                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 cursor-pointer"
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
                   >
                     Return to Main Menu
                   </button>

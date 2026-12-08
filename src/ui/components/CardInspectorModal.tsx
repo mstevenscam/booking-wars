@@ -26,7 +26,8 @@ import {
   Clock,
   Trash2,
   Move,
-  RotateCw
+  RotateCw,
+  Lock,
 } from 'lucide-react';
 import { GameViewCard, CardArtworkPositioning } from '../types';
 import { CardView, getDepartmentColor, getDepartmentDisplayName, getCardTypeDisplayName } from './CardView';
@@ -56,6 +57,8 @@ interface CardInspectorModalProps {
   onDeleteCard?: (card: GameViewCard) => void;
   onUpdateCard?: (updatedCard: GameViewCard) => void;
   readOnly?: boolean;
+  isLocked?: boolean;
+  lockedHint?: string;
   bridge?: CardBridge;
   isChildModalOpen?: boolean;
 }
@@ -66,6 +69,8 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   onDeleteCard,
   onUpdateCard,
   readOnly = false,
+  isLocked = false,
+  lockedHint,
   bridge = cardBridge,
   isChildModalOpen = false,
 }) => {
@@ -185,7 +190,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
   const isEquipment = card.cardType === 'EQUIPMENT';
   const isPolicy = card.cardType === 'POLICY';
   const hasBuffer = (card.staminaBuffer ?? 0) > 0;
-  const showingBack = activeSide === 'BACK' && hasBackImage && resolvedBackImageUrl !== null;
+  const showingBack = !isLocked && activeSide === 'BACK' && hasBackImage && resolvedBackImageUrl !== null;
 
   return (
     <div 
@@ -197,39 +202,58 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
       {/* Background click dismiss */}
       <div className="absolute inset-0" onClick={onClose} />
 
-      <div className="relative z-10 w-full max-w-4xl bg-slate-950 border-2 border-slate-700/80 rounded-[2rem] shadow-[0_25px_60px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col md:flex-row max-h-[90vh] overflow-y-auto">
+      <div className="relative z-10 w-full max-w-4xl bg-slate-950 border-2 border-amber-500/35 rounded-[2rem] shadow-[0_25px_70px_rgba(0,0,0,0.95)] overflow-hidden flex flex-col md:flex-row max-h-[90vh] overflow-y-auto">
         {/* Left: Card Display Studio Container */}
-        <div className="bg-gradient-to-b from-slate-900 to-slate-950 p-4 sm:p-6 lg:p-8 flex flex-col items-center justify-center gap-4 border-b md:border-b-0 md:border-r border-slate-800 shrink-0">
-          <div className="transform scale-100 sm:scale-105 hover:scale-110 transition-transform duration-300">
-            {showingBack ? (
-              <div
-                data-testid="card-inspector-back-frame"
-                className="relative w-68 sm:w-76 h-96 sm:h-[430px] rounded-2xl border-2 border-amber-500/45 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,0.85)] overflow-hidden flex items-center justify-center p-1.5"
-              >
-                <img
-                  data-testid="card-inspector-back-image"
-                  src={resolvedBackImageUrl}
-                  alt={`${card.name} — card back`}
-                  className="w-full h-full object-contain rounded-xl select-none"
-                  draggable={false}
-                  onError={() => {
-                    setBackImageLoadFailed(true);
-                    setActiveSide('FRONT');
-                  }}
-                />
-                <span
-                  data-testid="card-inspector-side-badge"
-                  className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-950/85 text-amber-300 border border-amber-500/40 shadow"
-                >
-                  Back
-                </span>
+        <div className="bg-gradient-to-b from-slate-900 via-slate-950 to-stone-950 p-4 sm:p-6 lg:p-8 flex flex-col items-center justify-center gap-4 border-b md:border-b-0 md:border-r border-amber-500/20 shrink-0">
+          {isLocked ? (
+            <div
+              data-testid="card-inspector-locked-preview"
+              className="relative w-64 sm:w-72 h-92 sm:h-[410px] rounded-2xl border-2 border-[#b98b3a]/55 bg-gradient-to-b from-[#17120c] via-[#100d0a] to-[#080709] shadow-[0_18px_42px_rgba(0,0,0,0.9)] flex flex-col items-center justify-center p-6 text-center gap-4"
+            >
+              <div className="w-20 h-20 rounded-full border-2 border-[#d4af37]/60 bg-[#1c150c] flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.22)]">
+                <Lock className="w-9 h-9 text-[#e7c86e]" aria-hidden="true" />
               </div>
-            ) : (
-              <CardView card={card} size="large" isInteractable={false} />
-            )}
-          </div>
+              <div className="space-y-1.5">
+                <span className="inline-block px-2.5 py-0.5 rounded bg-amber-500/20 border border-amber-500/45 text-amber-200 text-[10px] font-black uppercase tracking-widest">
+                  Locked Card
+                </span>
+                <p className="text-xs text-slate-300 leading-relaxed max-w-[200px]">
+                  Identity and artwork remain sealed until unlocked in Story Mode.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="transform scale-100 sm:scale-105 hover:scale-110 transition-transform duration-300">
+              {showingBack ? (
+                <div
+                  data-testid="card-inspector-back-frame"
+                  className="relative w-68 sm:w-76 h-96 sm:h-[430px] rounded-2xl border-2 border-amber-500/45 bg-slate-950 shadow-[0_18px_40px_rgba(0,0,0,0.85)] overflow-hidden flex items-center justify-center p-1.5"
+                >
+                  <img
+                    data-testid="card-inspector-back-image"
+                    src={resolvedBackImageUrl}
+                    alt={`${card.name} — card back`}
+                    className="w-full h-full object-contain rounded-xl select-none"
+                    draggable={false}
+                    onError={() => {
+                      setBackImageLoadFailed(true);
+                      setActiveSide('FRONT');
+                    }}
+                  />
+                  <span
+                    data-testid="card-inspector-side-badge"
+                    className="absolute top-2.5 right-2.5 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-950/85 text-amber-300 border border-amber-500/40 shadow"
+                  >
+                    Back
+                  </span>
+                </div>
+              ) : (
+                <CardView card={card} size="large" isInteractable={false} />
+              )}
+            </div>
+          )}
 
-          {hasBackImage && (
+          {!isLocked && hasBackImage && (
             <div className="flex flex-col items-center gap-1.5">
               <button
                 type="button"
@@ -255,16 +279,32 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
             {/* Header bar */}
             <div className="flex items-start justify-between">
               <div>
-                <div className="flex items-center gap-2 text-xs font-bold">
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                   <span className={`px-2 py-0.5 rounded border uppercase tracking-wider text-[10px] ${getDepartmentColor(card.department)}`}>
                     {getDepartmentDisplayName(card.department)}
+                  </span>
+                  <span
+                    data-testid="card-inspector-provenance-badge"
+                    className={`px-2 py-0.5 rounded border uppercase tracking-wider text-[10px] ${
+                      !isImported
+                        ? 'bg-amber-950/60 text-amber-200 border-amber-500/45'
+                        : isPermanentImported
+                          ? 'bg-emerald-950/55 text-emerald-200 border-emerald-500/45'
+                          : 'bg-cyan-950/55 text-cyan-200 border-cyan-500/45'
+                    }`}
+                  >
+                    {!isImported
+                      ? 'Official Set 1'
+                      : isPermanentImported
+                        ? 'Physical Archive'
+                        : 'Custom Archive'}
                   </span>
                   <span className="text-slate-400 font-mono text-[11px] uppercase">
                     {getRarityDisplayName(card.rarity)} · {getCardTypeDisplayName(card.cardType, true, card)}
                   </span>
                 </div>
                 <h2 id="card-inspector-title" className="text-2xl sm:text-3xl font-black text-slate-100 mt-1 tracking-tight">
-                  {card.name}
+                  {isLocked ? 'Locked Card Entry' : card.name}
                 </h2>
               </div>
               <button
@@ -277,6 +317,23 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
               </button>
             </div>
 
+            {isLocked ? (
+              <div
+                data-testid="card-inspector-locked-details"
+                className="mt-6 space-y-4"
+              >
+                <div className="p-5 rounded-2xl border border-amber-500/35 bg-amber-950/20 space-y-2">
+                  <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-300">
+                    <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Unlock Required via Story Mode</span>
+                  </div>
+                  <p className="text-sm text-slate-200 leading-relaxed">
+                    {lockedHint || 'Complete Story Mode encounters to unlock this card for Collection, Deck Builder, and Quick Play.'}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
             {/* Tactical Stat Overview (Intelligent by Card Type) */}
             {isCharacter ? (
               <div className="grid grid-cols-3 gap-3 mt-5">
@@ -389,15 +446,23 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                 {card.flavor}
               </p>
             </div>
+              </>
+            )}
           </div>
 
           {/* Modal Footer Controls */}
           <div className="mt-6 pt-4 border-t border-slate-800/80 flex justify-between items-center text-xs text-slate-400">
             <span className="font-mono text-[11px]">
-              Template: <code className="text-slate-200">{card.templateId}</code>
+              {isLocked ? (
+                <span>Status: Locked</span>
+              ) : (
+                <>
+                  Template: <code className="text-slate-200">{card.templateId}</code>
+                </>
+              )}
             </span>
             <div className="flex items-center gap-2">
-              {!readOnly && isImported && card.imageUrl && (
+              {!isLocked && !readOnly && isImported && card.imageUrl && (
                 <button
                   type="button"
                   onClick={() => setIsPositionEditorOpen(true)}
@@ -408,7 +473,7 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
                   <span>Adjust Framing</span>
                 </button>
               )}
-              {!readOnly && onDeleteCard && isImported && !isPermanentImported && (
+              {!isLocked && !readOnly && onDeleteCard && isImported && !isPermanentImported && (
                 <button
                   type="button"
                   onClick={() => onDeleteCard(card)}

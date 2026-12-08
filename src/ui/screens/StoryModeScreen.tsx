@@ -53,6 +53,9 @@ import {
   StoryEncounterLaunchRequest,
   StoryProgressService,
   getCardUnlockHintMap,
+  getStoryCustomDeckId,
+  createInitialRandomProgressionState,
+  isRandomProgressionCampaign,
   normalizeStoryPlayerName,
   reconcileRetroactiveUnlocks,
   resolveUnlockedStoryCardIds,
@@ -451,7 +454,11 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
   const [isVaultOpen, setIsVaultOpen] = useState<boolean>(Boolean(initialVaultOpen));
   const [vaultTab, setVaultTab] = useState<'OFFICIAL' | 'IMPORTED'>('OFFICIAL');
   const [vaultImportedCards, setVaultImportedCards] = useState<GameViewCard[]>([]);
-  const [vaultInspectedCard, setVaultInspectedCard] = useState<GameViewCard | null>(null);
+  const [vaultInspectedState, setVaultInspectedState] = useState<{
+    card: GameViewCard;
+    isLocked: boolean;
+    lockedHint?: string;
+  } | null>(null);
   const [playerNameInput, setPlayerNameInput] = useState<string>('');
   const [playerNameError, setPlayerNameError] = useState<string | null>(null);
   const [isNewCampaignModalOpen, setIsNewCampaignModalOpen] = useState<boolean>(false);
@@ -536,7 +543,7 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
 
   // Retroactively reconcile unlocked cards for pre-Stage-4 saves (idempotent)
   useEffect(() => {
-    if (!campaign || !progressRecord) return;
+    if (!campaign || !progressRecord || isRandomProgressionCampaign(progressRecord)) return;
     const officialIds = OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);
     const recon = reconcileRetroactiveUnlocks(campaign, progressRecord, officialIds);
     if (recon.changed) {
@@ -552,16 +559,61 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
     }
   }, [campaign, progressRecord, progressService]);
 
-  const unlockedOfficialIdSet = useMemo(() => {
-    if (!campaign) return new Set<string>();
-    const officialIds = OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);
-    return new Set(resolveUnlockedStoryCardIds(campaign, progressRecord, officialIds));
-  }, [campaign, progressRecord]);
+  const isRandomMode = useMemo(
+    () => isRandomProgressionCampaign(progressRecord),
+    [progressRecord]
+  );
 
   const officialVaultCards = useMemo(() => cardBridge.getOfficialSet1Cards(), []);
+  const staticImportedVaultCards = useMemo(
+    () => cardBridge.getPermanentImportedCardsSync(),
+    []
+  );
+
+  const unlockedStoryIdSet = useMemo(() => {
+    if (!campaign) return new Set<string>();
+    const officialIds = OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);
+    const eligibleIds = isRandomMode
+      ? Array.from(
+          new Set([
+            ...(progressRecord?.randomProgression?.eligibleCardIds ?? []),
+            ...officialIds,
+            ...staticImportedVaultCards.map((c) => c.templateId),
+          ])
+        )
+      : officialIds;
+    return new Set(resolveUnlockedStoryCardIds(campaign, progressRecord, eligibleIds));
+  }, [campaign, progressRecord, isRandomMode, staticImportedVaultCards]);
+
+  const unlockedOfficialIdSet = useMemo(() => {
+    const out = new Set<string>();
+    for (const card of officialVaultCards) {
+      if (unlockedStoryIdSet.has(card.templateId)) {
+        out.add(card.templateId);
+      }
+    }
+    return out;
+  }, [officialVaultCards, unlockedStoryIdSet]);
+
+  const unlockedImportedCount = useMemo(
+    () =>
+      staticImportedVaultCards.reduce(
+        (count, card) => count + (unlockedStoryIdSet.has(card.templateId) ? 1 : 0),
+        0
+      ),
+    [staticImportedVaultCards, unlockedStoryIdSet]
+  );
+
+  const vaultEligibleTotalCount = isRandomMode
+    ? officialVaultCards.length + staticImportedVaultCards.length
+    : officialVaultCards.length;
+  const vaultUnlockedTotalCount = isRandomMode
+    ? unlockedOfficialIdSet.size + unlockedImportedCount
+    : unlockedOfficialIdSet.size;
+
   const unlockHints = useMemo(
-    () => (campaign ? getCardUnlockHintMap(campaign) : {}),
-    [campaign]
+    () => (campaign ? getCardUnlockHintMap(campaign, progressRecord) : {}),
+    [campaign, progressRecord]
   );
 
   useEffect(() => {
@@ -841,10 +893,23 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
   const handleRegisterPlayerName = (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!campaign) return;
+    const existingRecord = progressService.getCampaignProgress(campaign.id);
+    const randomProgression = !existingRecord
+      ? createInitialRandomProgressionState({
+          campaign,
+          catalog: cardBridge.getStaticPlayableCatalogSync(),
+        })
+      : undefined;
     const res = progressService.initializeCampaignProfile({
       campaignId: campaign.id,
       contentVersion: campaign.contentVersion,
       playerName: playerNameInput,
+      ...(randomProgression
+        ? {
+            randomProgression,
+            preferredPlayerDeckId: getStoryCustomDeckId(campaign.id),
+          }
+        : {}),
     });
     if (!res.success) {
       setPlayerNameError(
@@ -1112,10 +1177,10 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
               >
                 <BookMarked className="w-3.5 h-3.5 text-[#d4af37] shrink-0" aria-hidden="true" />
                 <span className="hidden sm:inline">
-                  Campaign Card Vault ({unlockedOfficialIdSet.size} / {officialVaultCards.length})
+                  Campaign Card Vault ({vaultUnlockedTotalCount} / {vaultEligibleTotalCount})
                 </span>
                 <span className="sm:hidden">
-                  Vault ({unlockedOfficialIdSet.size} / {officialVaultCards.length})
+                  Vault ({vaultUnlockedTotalCount} / {vaultEligibleTotalCount})
                 </span>
               </button>
 
@@ -1459,7 +1524,11 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
           footer={
             <div className="flex items-center justify-between gap-3 w-full">
               <span className="text-xs text-slate-400">
-                Imported cards are eligible in all {campaign.stages.length} stages. Official Set 1 cards unlock as you advance.
+                {isRandomMode
+                  ? progressRecord?.randomProgression?.collectionCompleted
+                    ? `Story Collection Complete: all ${vaultEligibleTotalCount} Official & Imported cards are unlocked for this campaign.`
+                    : `Start with your randomized 30-card roster, then win encounters across all ${campaign.stages.length} stages to unlock all ${vaultEligibleTotalCount} cards.`
+                  : `Imported cards are eligible in all ${campaign.stages.length} stages. Official Set 1 cards unlock as you advance.`}
               </span>
               <ArenaButton variant="secondary" size="sm" onClick={() => setIsVaultOpen(false)}>
                 Close Vault
@@ -1484,7 +1553,9 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
                   onClick={() => setVaultTab('IMPORTED')}
                   data-testid="story-vault-tab-imported"
                 >
-                  Imported Archive ({vaultImportedCards.length} Eligible)
+                  {isRandomMode
+                    ? `Imported Archive (${unlockedImportedCount} / ${staticImportedVaultCards.length} Unlocked)`
+                    : `Imported Archive (${vaultImportedCards.length} Eligible)`}
                 </ArenaButton>
               </div>
               <span className="text-[11px] text-slate-400">Click any card to inspect details</span>
@@ -1500,14 +1571,26 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
                       key={card.templateId}
                       data-testid={`story-vault-card-${card.templateId}`}
                       data-unlocked={isUnlocked ? 'true' : 'false'}
-                      className="flex flex-col items-center gap-1"
+                      className="flex flex-col items-center gap-1.5 transition-transform duration-150 motion-reduce:transition-none hover:-translate-y-0.5"
                     >
                       <div className="relative">
                         <CardView
                           card={card}
                           size="compact"
-                          onClick={() => setVaultInspectedCard(card)}
-                          onInspect={() => setVaultInspectedCard(card)}
+                          onClick={() =>
+                            setVaultInspectedState({
+                              card,
+                              isLocked: !isUnlocked,
+                              lockedHint: !isUnlocked ? hint : undefined,
+                            })
+                          }
+                          onInspect={() =>
+                            setVaultInspectedState({
+                              card,
+                              isLocked: !isUnlocked,
+                              lockedHint: !isUnlocked ? hint : undefined,
+                            })
+                          }
                         />
                         {!isUnlocked && (
                           <div className="absolute inset-0 bg-slate-950/75 rounded-xl pointer-events-none flex flex-col items-center justify-center p-2 text-center gap-1">
@@ -1518,34 +1601,74 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
                           </div>
                         )}
                       </div>
-                      <span className="text-[10px] text-slate-300 truncate max-w-[120px] text-center">
+                      <span
+                        className={`text-[10px] truncate max-w-[120px] text-center font-medium ${
+                          isUnlocked ? 'text-emerald-300' : 'text-slate-300'
+                        }`}
+                      >
                         {isUnlocked ? 'Unlocked' : hint}
                       </span>
                     </div>
                   );
                 })}
               </div>
-            ) : vaultImportedCards.length === 0 ? (
+            ) : (isRandomMode ? staticImportedVaultCards : vaultImportedCards).length === 0 ? (
               <div className="py-10 text-center text-xs text-slate-400 border border-slate-800 rounded-xl bg-slate-950/50">
                 No imported playable cards loaded in this session. Restored Archive cards remain eligible across all {campaign.stages.length} stages.
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[55vh] overflow-y-auto pr-1">
-                {vaultImportedCards.map((card) => (
-                  <div
-                    key={card.id}
-                    data-testid={`story-vault-imported-${card.templateId}`}
-                    className="flex flex-col items-center gap-1"
-                  >
-                    <CardView
-                      card={card}
-                      size="compact"
-                      onClick={() => setVaultInspectedCard(card)}
-                      onInspect={() => setVaultInspectedCard(card)}
-                    />
-                    <span className="text-[10px] text-emerald-300 font-semibold">Eligible</span>
-                  </div>
-                ))}
+                {(isRandomMode
+                  ? staticImportedVaultCards
+                  : vaultImportedCards
+                ).map((card) => {
+                  const isImportedUnlocked = !isRandomMode || unlockedStoryIdSet.has(card.templateId);
+                  const hint = unlockHints[card.templateId]?.label || 'Win Story Encounters to Unlock';
+                  return (
+                    <div
+                      key={card.id}
+                      data-testid={`story-vault-imported-${card.templateId}`}
+                      data-unlocked={isImportedUnlocked ? 'true' : 'false'}
+                      className="flex flex-col items-center gap-1.5 transition-transform duration-150 motion-reduce:transition-none hover:-translate-y-0.5"
+                    >
+                      <div className="relative">
+                        <CardView
+                          card={card}
+                          size="compact"
+                          onClick={() =>
+                            setVaultInspectedState({
+                              card,
+                              isLocked: !isImportedUnlocked,
+                              lockedHint: !isImportedUnlocked ? hint : undefined,
+                            })
+                          }
+                          onInspect={() =>
+                            setVaultInspectedState({
+                              card,
+                              isLocked: !isImportedUnlocked,
+                              lockedHint: !isImportedUnlocked ? hint : undefined,
+                            })
+                          }
+                        />
+                        {!isImportedUnlocked && (
+                          <div className="absolute inset-0 bg-slate-950/75 rounded-xl pointer-events-none flex flex-col items-center justify-center p-2 text-center gap-1">
+                            <span className="px-2 py-0.5 rounded bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[9px] font-black uppercase">LOCKED</span>
+                            <span className="text-[9px] text-amber-200/90 leading-tight line-clamp-2">
+                              {hint}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`text-[10px] truncate max-w-[120px] text-center font-medium ${
+                          isImportedUnlocked ? 'text-emerald-300 font-semibold' : 'text-slate-300'
+                        }`}
+                      >
+                        {isRandomMode ? (isImportedUnlocked ? 'Unlocked' : hint) : 'Eligible'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1554,8 +1677,10 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
 
       {/* Read-Only Card Inspector for Campaign Card Vault */}
       <CardInspectorModal
-        card={vaultInspectedCard}
-        onClose={() => setVaultInspectedCard(null)}
+        card={vaultInspectedState?.card ?? null}
+        isLocked={vaultInspectedState?.isLocked}
+        lockedHint={vaultInspectedState?.lockedHint}
+        onClose={() => setVaultInspectedState(null)}
         readOnly
       />
 

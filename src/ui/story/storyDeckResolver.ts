@@ -27,6 +27,7 @@ import {
 import { OFFICIAL_SET_1_CARDS } from '../officialSet1';
 import { CampaignDefinition, StoryDeckCardEntry } from './schema';
 import { getStoryCustomDeckId, resolveUnlockedStoryCardIds } from './storyProgression';
+import { isRandomProgressionCampaign } from './storyRandomProgression';
 import { CampaignProgressRecord } from './storyProgressService';
 
 export type ReadOnlySavedDeckService = Pick<
@@ -99,29 +100,50 @@ export function buildEphemeralProvidedStarterDeck(campaign: CampaignDefinition):
   };
 }
 
+export function buildStoryRandomStartingDeck(
+  campaign: CampaignDefinition,
+  progress?: CampaignProgressRecord | null
+): SavedDeck | null {
+  const rp = progress?.randomProgression;
+  if (!rp || !rp.startingDeck || !Array.isArray(rp.startingDeck.cards) || rp.startingDeck.cards.length === 0) {
+    return null;
+  }
+  return {
+    id: getStoryCustomDeckId(campaign.id),
+    name: rp.startingDeck.name || `${campaign.title} Starting Roster`,
+    cards: rp.startingDeck.cards.map((entry) => ({
+      cardId: entry.cardId,
+      quantity: entry.quantity,
+    })),
+    createdAt: rp.initializedAt || STARTER_TIMESTAMP,
+    updatedAt: rp.startingDeck.updatedAt || STARTER_TIMESTAMP,
+  };
+}
+
 export function buildStoryCustomDeck(
   campaign: CampaignDefinition,
   progress?: CampaignProgressRecord | null
 ): SavedDeck | null {
   const custom = progress?.storyCampaignDeck;
-  if (!custom || !Array.isArray(custom.cards) || custom.cards.length === 0) {
-    return null;
+  if (custom && Array.isArray(custom.cards) && custom.cards.length > 0) {
+    return {
+      id: getStoryCustomDeckId(campaign.id),
+      name: custom.name || `${campaign.title} Roster`,
+      cards: custom.cards.map((entry) => ({
+        cardId: entry.cardId,
+        quantity: entry.quantity,
+      })),
+      createdAt: custom.updatedAt || STARTER_TIMESTAMP,
+      updatedAt: custom.updatedAt || STARTER_TIMESTAMP,
+    };
   }
-  return {
-    id: getStoryCustomDeckId(campaign.id),
-    name: custom.name || `${campaign.title} Roster`,
-    cards: custom.cards.map((entry) => ({
-      cardId: entry.cardId,
-      quantity: entry.quantity,
-    })),
-    createdAt: custom.updatedAt || STARTER_TIMESTAMP,
-    updatedAt: custom.updatedAt || STARTER_TIMESTAMP,
-  };
+  return buildStoryRandomStartingDeck(campaign, progress);
 }
 
 /**
- * Validates that a Story custom deck uses only unlocked Official Set 1 cards.
- * All valid imported Archive cards remain eligible throughout all 8 campaign stages.
+ * Validates that a Story deck uses only unlocked cards for the active campaign.
+ * - For random progression campaigns: EVERY card (Official or Imported) must be unlocked.
+ * - For legacy Stage 4 saves: enforces Official Set 1 unlocks while keeping Imported cards eligible.
  */
 export function validateStoryCustomDeckPool(
   campaign: CampaignDefinition,
@@ -129,6 +151,28 @@ export function validateStoryCustomDeckPool(
   progress?: CampaignProgressRecord | null,
   officialCardIds: readonly string[] = OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId)
 ): { valid: boolean; lockedCardIds: string[]; errors: string[] } {
+  if (isRandomProgressionCampaign(progress)) {
+    const eligibleIds = progress!.randomProgression!.eligibleCardIds;
+    const unlockedSet = new Set(resolveUnlockedStoryCardIds(campaign, progress, eligibleIds));
+    const lockedCardIds: string[] = [];
+    const errors: string[] = [];
+
+    for (const entry of cards) {
+      if (!unlockedSet.has(entry.cardId)) {
+        if (!lockedCardIds.includes(entry.cardId)) {
+          lockedCardIds.push(entry.cardId);
+          errors.push(`Card "${entry.cardId}" is still locked in "${campaign.title}".`);
+        }
+      }
+    }
+
+    return {
+      valid: lockedCardIds.length === 0,
+      lockedCardIds,
+      errors,
+    };
+  }
+
   const officialSet = new Set(officialCardIds);
   const unlockedSet = new Set(resolveUnlockedStoryCardIds(campaign, progress, officialCardIds));
   const lockedCardIds: string[] = [];
@@ -233,6 +277,38 @@ export async function resolveStoryPlayerDeck(params: {
   const starterId = campaign.deckPolicy.providedDeck?.id;
   const storyCustomId = getStoryCustomDeckId(campaign.id);
   const storyCustomDeck = buildStoryCustomDeck(campaign, progress);
+  const isRandom = isRandomProgressionCampaign(progress);
+
+  const fallbackRandomOrStarter = async (
+    fallbackReason: StoryDeckFallbackReason,
+    priorErrors: string[],
+    usedFallback: boolean,
+    requiresPlayerChoice: boolean
+  ): Promise<StoryDeckResolutionResult> => {
+    if (isRandom && storyCustomDeck) {
+      const poolCheck = validateStoryCustomDeckPool(campaign, storyCustomDeck.cards, progress);
+      const customReport = await rosterValidator(storyCustomDeck);
+      if (poolCheck.valid && customReport.valid) {
+        return {
+          resolved: true,
+          deck: cloneSavedDeck(storyCustomDeck),
+          source: 'STORY_CUSTOM_DECK',
+          usedFallback,
+          fallbackReason: usedFallback ? fallbackReason : 'NONE',
+          requiresPlayerChoice,
+          validationErrors: priorErrors,
+        };
+      }
+    }
+    return resolveWithStarterOffer(
+      campaign,
+      rosterValidator,
+      fallbackReason,
+      priorErrors,
+      usedFallback,
+      requiresPlayerChoice
+    );
+  };
 
   // 1. Explicit Story Mode preferred deck takes top priority
   if (typeof preferredPlayerDeckId === 'string' && preferredPlayerDeckId.trim().length > 0) {
@@ -240,9 +316,7 @@ export async function resolveStoryPlayerDeck(params: {
 
     if (trimmedId === storyCustomId) {
       if (!storyCustomDeck) {
-        return resolveWithStarterOffer(
-          campaign,
-          rosterValidator,
+        return fallbackRandomOrStarter(
           'PREFERRED_DECK_MISSING',
           [`Story custom roster "${trimmedId}" was not found.`],
           true,
@@ -262,9 +336,7 @@ export async function resolveStoryPlayerDeck(params: {
           validationErrors: [],
         };
       }
-      return resolveWithStarterOffer(
-        campaign,
-        rosterValidator,
+      return fallbackRandomOrStarter(
         'STORY_CUSTOM_DECK_INVALID',
         [...poolCheck.errors, ...report.errors],
         true,
@@ -272,7 +344,7 @@ export async function resolveStoryPlayerDeck(params: {
       );
     }
 
-    if (starterId && trimmedId === starterId) {
+    if (starterId && trimmedId === starterId && !isRandom) {
       return resolveWithStarterOffer(
         campaign,
         rosterValidator,
@@ -286,9 +358,7 @@ export async function resolveStoryPlayerDeck(params: {
     const preferred = deckService.getDeck(trimmedId);
     if (!preferred) {
       // Never silently switch to global active deck when the player's Story preference disappeared
-      return resolveWithStarterOffer(
-        campaign,
-        rosterValidator,
+      return fallbackRandomOrStarter(
         'PREFERRED_DECK_MISSING',
         [`Preferred Story deck "${trimmedId}" was not found in Saved Decks.`],
         true,
@@ -296,8 +366,11 @@ export async function resolveStoryPlayerDeck(params: {
       );
     }
 
+    const poolCheck = isRandom
+      ? validateStoryCustomDeckPool(campaign, preferred.cards, progress)
+      : { valid: true, lockedCardIds: [], errors: [] };
     const report = await rosterValidator(preferred);
-    if (report.valid) {
+    if (poolCheck.valid && report.valid) {
       return {
         resolved: true,
         deck: cloneSavedDeck(preferred),
@@ -309,17 +382,15 @@ export async function resolveStoryPlayerDeck(params: {
       };
     }
 
-    return resolveWithStarterOffer(
-      campaign,
-      rosterValidator,
+    return fallbackRandomOrStarter(
       'PREFERRED_DECK_INVALID',
-      report.errors,
+      [...poolCheck.errors, ...report.errors],
       true,
       true
     );
   }
 
-  // 2. If a valid Story custom campaign deck exists, prefer it when no explicit Saved Deck is selected
+  // 2. If a valid Story custom campaign deck (or random starting deck) exists, prefer it
   if (storyCustomDeck) {
     const poolCheck = validateStoryCustomDeckPool(campaign, storyCustomDeck.cards, progress);
     const customReport = await rosterValidator(storyCustomDeck);
@@ -334,6 +405,15 @@ export async function resolveStoryPlayerDeck(params: {
         validationErrors: [],
       };
     }
+  }
+
+  if (isRandom) {
+    return fallbackRandomOrStarter(
+      'NO_SAVED_DECKS',
+      ['Using randomized Story starting deck.'],
+      true,
+      false
+    );
   }
 
   // 2. Otherwise inspect the global active saved deck (read-only)
@@ -416,6 +496,8 @@ export async function listStoryDeckOptions(params: {
 
   const options: StoryDeckOption[] = [];
 
+  const isRandom = isRandomProgressionCampaign(progress);
+
   const storyCustom = buildStoryCustomDeck(campaign, progress);
   if (storyCustom) {
     const poolCheck = validateStoryCustomDeckPool(campaign, storyCustom.cards, progress);
@@ -434,32 +516,38 @@ export async function listStoryDeckOptions(params: {
   }
 
   for (const saved of deckService.getAllDecks()) {
+    const poolCheck = isRandom
+      ? validateStoryCustomDeckPool(campaign, saved.cards, progress)
+      : { valid: true, lockedCardIds: [], errors: [] };
     const report = await rosterValidator(saved);
+    const combinedErrors = [...poolCheck.errors, ...report.errors];
     options.push({
       id: saved.id,
       name: saved.name,
       source: 'SAVED_DECK',
-      isValid: report.valid,
+      isValid: poolCheck.valid && report.valid,
       totalCards: report.totalCards,
       supervisorCount: report.supervisorCount,
-      validationErrors: report.errors,
+      validationErrors: combinedErrors,
       deck: cloneSavedDeck(saved),
     });
   }
 
-  const starter = buildEphemeralProvidedStarterDeck(campaign);
-  if (starter) {
-    const starterReport = await rosterValidator(starter);
-    options.push({
-      id: starter.id,
-      name: starter.name,
-      source: 'PROVIDED_STARTER',
-      isValid: starterReport.valid,
-      totalCards: starterReport.totalCards,
-      supervisorCount: starterReport.supervisorCount,
-      validationErrors: starterReport.errors,
-      deck: starter,
-    });
+  if (!isRandom) {
+    const starter = buildEphemeralProvidedStarterDeck(campaign);
+    if (starter) {
+      const starterReport = await rosterValidator(starter);
+      options.push({
+        id: starter.id,
+        name: starter.name,
+        source: 'PROVIDED_STARTER',
+        isValid: starterReport.valid,
+        totalCards: starterReport.totalCards,
+        supervisorCount: starterReport.supervisorCount,
+        validationErrors: starterReport.errors,
+        deck: starter,
+      });
+    }
   }
 
   return options;
@@ -507,15 +595,18 @@ export async function validateExplicitStoryDeckChoice(params: {
     };
   }
 
-  const starter = buildEphemeralProvidedStarterDeck(campaign);
-  if (starter && deckId === starter.id) {
-    const report = await rosterValidator(starter);
-    return {
-      valid: report.valid,
-      source: 'PROVIDED_STARTER',
-      deck: report.valid ? starter : null,
-      validationErrors: report.errors,
-    };
+  const isRandom = isRandomProgressionCampaign(progress);
+  if (!isRandom) {
+    const starter = buildEphemeralProvidedStarterDeck(campaign);
+    if (starter && deckId === starter.id) {
+      const report = await rosterValidator(starter);
+      return {
+        valid: report.valid,
+        source: 'PROVIDED_STARTER',
+        deck: report.valid ? starter : null,
+        validationErrors: report.errors,
+      };
+    }
   }
 
   const saved = deckService.getDeck(deckId);
@@ -528,11 +619,15 @@ export async function validateExplicitStoryDeckChoice(params: {
     };
   }
 
+  const poolCheck = isRandom
+    ? validateStoryCustomDeckPool(campaign, saved.cards, progress)
+    : { valid: true, lockedCardIds: [], errors: [] };
   const report = await rosterValidator(saved);
+  const valid = poolCheck.valid && report.valid;
   return {
-    valid: report.valid,
+    valid,
     source: 'SAVED_DECK',
-    deck: report.valid ? cloneSavedDeck(saved) : null,
-    validationErrors: report.errors,
+    deck: valid ? cloneSavedDeck(saved) : null,
+    validationErrors: [...poolCheck.errors, ...report.errors],
   };
 }

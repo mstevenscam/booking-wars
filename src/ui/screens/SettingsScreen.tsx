@@ -18,6 +18,7 @@ import {
   Sliders,
   FileText,
   Undo2,
+  Sparkles,
 } from 'lucide-react';
 import { settingsService, BookingWarsSettings } from '../settingsService';
 import { COMBAT_SPEED_META, getCombatSpeedMeta } from '../animation/combatTiming';
@@ -39,6 +40,7 @@ import { ArenaToast } from '../components/ui/ArenaToast';
 interface SettingsScreenProps {
   onResetDemo: () => void;
   onLoadDemoBattlefield?: () => void;
+  onReplayOpeningTitle?: () => void;
 }
 
 const COMBAT_SPEED_OPTIONS = COMBAT_SPEED_META.map((item) => ({
@@ -55,6 +57,7 @@ const FOIL_SHIMMER_OPTIONS = [
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onResetDemo,
   onLoadDemoBattlefield,
+  onReplayOpeningTitle,
 }) => {
   const [settings, setSettings] = useState<BookingWarsSettings>(settingsService.getSettings());
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
@@ -423,6 +426,38 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                 className="shrink-0"
               />
             </div>
+
+            {onReplayOpeningTitle && (
+              <div
+                className="pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                style={{ borderColor: 'var(--bw-divider-subtle)' }}
+              >
+                <div className="min-w-0">
+                  <div
+                    className="text-sm font-semibold leading-snug"
+                    style={{ color: 'var(--bw-text-primary)' }}
+                  >
+                    Opening Title Sequence
+                  </div>
+                  <p
+                    className="text-xs mt-0.5 leading-relaxed"
+                    style={{ color: 'var(--bw-text-secondary)' }}
+                  >
+                    Replay the BOOKING WARS animated title reveal before entering the Main Menu.
+                  </p>
+                </div>
+                <ArenaButton
+                  variant="secondary"
+                  size="sm"
+                  data-testid="settings-replay-opening-btn"
+                  leftIcon={<Sparkles className="w-3.5 h-3.5" aria-hidden="true" />}
+                  onClick={onReplayOpeningTitle}
+                  className="shrink-0"
+                >
+                  Replay Opening Title
+                </ArenaButton>
+              </div>
+            )}
           </div>
         </ArenaPanel>
 

@@ -113,6 +113,7 @@ describe('Story Mode Stage 3B.2A — Match Identity, Diagnostics Cleanup & Launc
       controller,
       difficulty: 'TECHNOLOGIST',
       battlefield: 'FILM_STUDIO',
+      skipGlobalUnlockCheck: true,
     });
     assert.equal(explicitPlayRes.executed, true);
     assert.equal(explicitPlayRes.success, true);
@@ -195,6 +196,7 @@ describe('Story Mode Stage 3B.2A — Match Identity, Diagnostics Cleanup & Launc
       controller,
       difficulty: 'COORDINATOR',
       battlefield: 'RENTAL_CENTRE',
+      skipGlobalUnlockCheck: true,
     });
     assert.equal(playRes.executed, true);
     assert.equal(playRes.success, true);
@@ -234,6 +236,7 @@ describe('Story Mode Stage 3B.2A — Match Identity, Diagnostics Cleanup & Launc
       controller,
       difficulty: 'TECHNOLOGIST',
       battlefield: 'FILM_STUDIO',
+      skipGlobalUnlockCheck: true,
     });
     assert.equal(secondPlayRes.success, true);
     assert.ok(controller.getAIDeckDiagnostics());
@@ -505,6 +508,7 @@ describe('Story Mode Stage 3B.2A — Match Identity, Diagnostics Cleanup & Launc
       controller,
       difficulty: 'WORK_STUDY',
       battlefield: 'RENTAL_CENTRE',
+      skipGlobalUnlockCheck: true,
     });
     assert.equal(aiRes.success, true);
     const aiMatchId = aiRes.matchId;

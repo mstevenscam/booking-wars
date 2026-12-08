@@ -26,12 +26,23 @@ import { savedDeckService, SavedDeck, createDefaultStarterDeck } from '../archiv
 import { buildRandomLegalPlayerDeck } from '../archive/aiDeckBuilder';
 import { cardBridge } from '../archive/cardBridge';
 import { BookingArenaBackdrop, ARENA_LOGO_URL } from '../components/arena/BookingArenaBackdrop';
+import { getBattlefield2DBackground } from '../components/battlefields/battlefieldBackgroundRegistry';
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { ArenaCommandMenu } from '../components/arena/ArenaCommandMenu';
 import { HowToPlayModal } from '../components/arena/HowToPlayModal';
 import { GuidedTutorialOverlay } from '../components/arena/GuidedTutorialOverlay';
 import { ArenaModal } from '../components/ui/ArenaModal';
 import { ArenaButton } from '../components/ui/ArenaButton';
+import {
+  AUTHORITATIVE_STORY_CAMPAIGN_ID,
+  StoryProgressService,
+  buildStoryCustomDeck,
+  buildUnlockedQuickPlayCatalog,
+  campaignRegistry,
+  resolveGlobalCardAvailability,
+  storyProgressService,
+  validateDeckAgainstGlobalAvailability,
+} from '../story';
 
 interface MainMenuScreenProps {
   onNavigate: (screen: VisualScreenType) => void;
@@ -46,10 +57,12 @@ interface MainMenuScreenProps {
   currentBattlefield?: BattlefieldSelection;
   onOpenStoryMode?: () => void;
   initialLaunchModalOpen?: boolean;
+  progressService?: StoryProgressService;
 }
 
 const OFFICIAL_STARTER_OPTION_ID = '__OFFICIAL_STARTER__';
 const RANDOM_LEGAL_DECK_OPTION_ID = '__RANDOM_LEGAL_DECK__';
+const STORY_CAMPAIGN_DECK_OPTION_ID = '__STORY_CAMPAIGN_ROSTER__';
 
 const DIFFICULTY_OPTIONS: readonly {
   id: AIDifficulty;
@@ -128,6 +141,43 @@ const BATTLEFIELD_OPTIONS: readonly {
 ];
 
 function BattlefieldPictureIcon({ id }: { id: BattlefieldSelection }) {
+  if (id === 'FILM_STUDIO' || id === 'RENTAL_CENTRE' || id === 'CHRISTMAS_FANTASY') {
+    const bg = getBattlefield2DBackground(id);
+    if (bg) {
+      const badgeText =
+        id === 'FILM_STUDIO'
+          ? 'STUDIO A'
+          : id === 'RENTAL_CENTRE'
+            ? 'GEAR BAY'
+            : 'DECEMBER';
+      const badgeClass =
+        id === 'FILM_STUDIO'
+          ? 'text-amber-200 border-amber-400/50'
+          : id === 'RENTAL_CENTRE'
+            ? 'text-cyan-200 border-cyan-400/50'
+            : 'text-emerald-200 border-emerald-400/50';
+      return (
+        <div className="relative w-full h-14 rounded-lg overflow-hidden border border-white/15 bg-slate-950 shadow-inner">
+          <img
+            src={bg.resolvedImageUrl}
+            alt=""
+            aria-hidden="true"
+            className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent"
+          />
+          <span
+            className={`absolute bottom-1 right-1.5 px-1.5 py-0.5 rounded bg-slate-950/85 border text-[8px] bw-font-mono font-bold tracking-wider ${badgeClass}`}
+          >
+            {badgeText}
+          </span>
+        </div>
+      );
+    }
+  }
+
   switch (id) {
     case 'RANDOM':
       return (
@@ -262,6 +312,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   currentBattlefield = 'RANDOM',
   onOpenStoryMode,
   initialLaunchModalOpen = false,
+  progressService = storyProgressService,
 }) => {
   const isMatchOver = playerMorale <= 0 || opponentMorale <= 0;
   const isMatchActive = isLiveMatchActive && !isMatchOver;
@@ -276,7 +327,31 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const [selectedDeckId, setSelectedDeckId] = useState<string>(OFFICIAL_STARTER_OPTION_ID);
   const [isDeckMenuOpen, setIsDeckMenuOpen] = useState<boolean>(false);
   const deckDropdownRef = useRef<HTMLDivElement | null>(null);
-  const [catalogCards, setCatalogCards] = useState<GameViewCard[]>(() => cardBridge.getBuiltInCards());
+  const [catalogCards, setCatalogCards] = useState<GameViewCard[]>(() => cardBridge.getStaticPlayableCatalogSync());
+  const [, setStoryProgressTick] = useState(0);
+
+  useEffect(() => {
+    return progressService.subscribe(() => {
+      setStoryProgressTick((n) => n + 1);
+    });
+  }, [progressService]);
+
+  const storyCampaign = campaignRegistry.getById(AUTHORITATIVE_STORY_CAMPAIGN_ID);
+  const storyProgress = progressService.getCampaignProgress(AUTHORITATIVE_STORY_CAMPAIGN_ID);
+  const availability = resolveGlobalCardAvailability({
+    campaignId: AUTHORITATIVE_STORY_CAMPAIGN_ID,
+    progressService,
+    progressOverride: storyProgress,
+    catalog: catalogCards,
+  });
+  const storyRosterDeck =
+    storyCampaign && storyProgress
+      ? buildStoryCustomDeck(storyCampaign, storyProgress)
+      : null;
+  const storyRosterUnlockedCheck = storyRosterDeck
+    ? validateDeckAgainstGlobalAvailability(storyRosterDeck.cards, availability)
+    : null;
+  const unlockedQuickPlayCatalog = buildUnlockedQuickPlayCatalog(catalogCards, availability);
 
   useEffect(() => {
     if (!isLaunchModalOpen) {
@@ -313,19 +388,33 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     const applyInitialSelection = (catalog: GameViewCard[]) => {
       if (!active) return;
       const activeDeck = savedDeckService.getActiveDeck();
+      const avail = resolveGlobalCardAvailability({
+        campaignId: AUTHORITATIVE_STORY_CAMPAIGN_ID,
+        progressService,
+        catalog,
+      });
       const firstValidDeck = [activeDeck, ...allDecks].find(
-        (d): d is SavedDeck => Boolean(d) && savedDeckService.resolveDeck(d!, catalog).isComplete
+        (d): d is SavedDeck =>
+          Boolean(d) &&
+          savedDeckService.resolveDeck(d!, catalog).isComplete &&
+          validateDeckAgainstGlobalAvailability(d!.cards, avail).valid
       );
       if (firstValidDeck) {
         setSelectedDeckId(firstValidDeck.id);
+      } else if (
+        storyRosterDeck &&
+        savedDeckService.resolveDeck(storyRosterDeck, catalog).isComplete &&
+        validateDeckAgainstGlobalAvailability(storyRosterDeck.cards, avail).valid
+      ) {
+        setSelectedDeckId(STORY_CAMPAIGN_DECK_OPTION_ID);
       } else {
         setSelectedDeckId(OFFICIAL_STARTER_OPTION_ID);
       }
     };
 
-    const builtIn = cardBridge.getBuiltInCards();
-    setCatalogCards(builtIn);
-    applyInitialSelection(builtIn);
+    const staticCatalog = cardBridge.getStaticPlayableCatalogSync();
+    setCatalogCards(staticCatalog);
+    applyInitialSelection(staticCatalog);
 
     if (isLaunchModalOpen) {
       cardBridge
@@ -350,10 +439,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     if (handleLaunch) {
       const launchTarget: SavedDeck | string | undefined =
         selectedDeckId === RANDOM_LEGAL_DECK_OPTION_ID
-          ? buildRandomLegalPlayerDeck(catalogCards)
-          : selectedDeckId === OFFICIAL_STARTER_OPTION_ID
-            ? createDefaultStarterDeck()
-            : (selectedDeckId || undefined);
+          ? buildRandomLegalPlayerDeck(unlockedQuickPlayCatalog)
+          : selectedDeckId === STORY_CAMPAIGN_DECK_OPTION_ID && storyRosterDeck
+            ? storyRosterDeck
+            : selectedDeckId === OFFICIAL_STARTER_OPTION_ID
+              ? createDefaultStarterDeck()
+              : (selectedDeckId || undefined);
       handleLaunch(launchTarget, selectedDifficulty, selectedBattlefield);
     } else {
       onNavigate('BATTLEFIELD');
@@ -402,7 +493,15 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
           onResumeMatch={() => onNavigate('BATTLEFIELD')}
           onQuickStartMatch={() => {
             if (handleLaunch) {
-              handleLaunch();
+              const activeSaved = savedDeckService.getActiveDeck();
+              const activeUnlocked = activeSaved
+                ? validateDeckAgainstGlobalAvailability(activeSaved.cards, availability).valid
+                : false;
+              if (!activeUnlocked && storyRosterDeck && storyRosterUnlockedCheck?.valid) {
+                handleLaunch(storyRosterDeck);
+              } else {
+                handleLaunch();
+              }
             } else {
               onNavigate('BATTLEFIELD');
             }
@@ -472,15 +571,33 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
               <div ref={deckDropdownRef} className="relative flex-1 min-w-0">
                 {(() => {
                   const isRandomSelected = selectedDeckId === RANDOM_LEGAL_DECK_OPTION_ID;
+                  const isStoryRosterSelected =
+                    selectedDeckId === STORY_CAMPAIGN_DECK_OPTION_ID && Boolean(storyRosterDeck);
+                  const starterCheck = validateDeckAgainstGlobalAvailability(
+                    createDefaultStarterDeck().cards,
+                    availability
+                  );
                   const selectedLabel = isRandomSelected
-                    ? 'Random Legal Deck (Auto-Balanced — 30 cards)'
-                    : selectedDeckId === OFFICIAL_STARTER_OPTION_ID || !selectedDeckObj
-                      ? 'Official Starter Deck — Set 1 (30 cards)'
-                      : `${selectedDeckObj.name}${activeDeckId === selectedDeckObj.id ? ' [ACTIVE]' : ''} (${
-                          selectedDeckResolution?.isComplete
-                            ? `${selectedDeckResolution.totalCards} cards`
-                            : 'Incomplete'
-                        })`;
+                    ? unlockedQuickPlayCatalog.length >= 16
+                      ? 'Random Legal Deck (Unlocked Pool — 30 cards)'
+                      : 'Random Legal Deck (Unlock cards in Story Mode)'
+                    : isStoryRosterSelected && storyRosterDeck
+                      ? `${storyRosterDeck.name} [STORY ROSTER] (${
+                          storyRosterUnlockedCheck?.valid ? '30 cards' : 'Locked cards'
+                        })`
+                      : selectedDeckId === OFFICIAL_STARTER_OPTION_ID || !selectedDeckObj
+                        ? `Official Starter Deck — Set 1 (${
+                            starterCheck.valid
+                              ? '30 cards'
+                              : `${starterCheck.lockedCardIds.length} Locked`
+                          })`
+                        : `${selectedDeckObj.name}${activeDeckId === selectedDeckObj.id ? ' [ACTIVE]' : ''} (${
+                            !validateDeckAgainstGlobalAvailability(selectedDeckObj.cards, availability).valid
+                              ? `${validateDeckAgainstGlobalAvailability(selectedDeckObj.cards, availability).lockedCardIds.length} Locked`
+                              : selectedDeckResolution?.isComplete
+                                ? `${selectedDeckResolution.totalCards} cards`
+                                : 'Incomplete'
+                          })`;
                   return (
                     <>
                       <button
@@ -547,11 +664,40 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
 
                         {/* Scrollable Saved Decks & Starter Deck */}
                         <div className="max-h-52 overflow-y-auto divide-y divide-slate-800/70">
+                          {storyRosterDeck && (
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={isStoryRosterSelected}
+                              data-testid="new-game-deck-option-story"
+                              onClick={() => {
+                                setSelectedDeckId(STORY_CAMPAIGN_DECK_OPTION_ID);
+                                setIsDeckMenuOpen(false);
+                              }}
+                              className={`w-full px-3.5 py-2.5 text-left text-xs sm:text-sm font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                isStoryRosterSelected
+                                  ? 'bg-emerald-500/20 text-emerald-100'
+                                  : 'text-emerald-200 hover:bg-slate-800/90'
+                              }`}
+                            >
+                              <span className="truncate">
+                                {storyRosterDeck.name} [STORY ROSTER] (30 cards)
+                              </span>
+                              {isStoryRosterSelected && (
+                                <Check className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                              )}
+                            </button>
+                          )}
                           {decks.map((d) => {
                             const res = savedDeckService.resolveDeck(d, catalogCards);
+                            const lockCheck = validateDeckAgainstGlobalAvailability(d.cards, availability);
                             const isSelected = selectedDeckId === d.id;
                             const activeTag = activeDeckId === d.id ? ' [ACTIVE]' : '';
-                            const statusTag = res.isComplete ? `${res.totalCards} cards` : 'Incomplete';
+                            const statusTag = !lockCheck.valid
+                              ? `${lockCheck.lockedCardIds.length} Locked`
+                              : res.isComplete
+                                ? `${res.totalCards} cards`
+                                : 'Incomplete';
                             return (
                               <button
                                 key={d.id}
@@ -591,7 +737,9 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                                 : 'text-slate-200 hover:bg-slate-800/90'
                             }`}
                           >
-                            <span className="truncate">Official Starter Deck — Set 1 (30 cards)</span>
+                            <span className="truncate">
+                              Official Starter Deck — Set 1 ({starterCheck.valid ? '30 cards' : `${starterCheck.lockedCardIds.length} Locked`})
+                            </span>
                             {selectedDeckId === OFFICIAL_STARTER_OPTION_ID && (
                               <Check className="w-4 h-4 text-amber-300 shrink-0" aria-hidden="true" />
                             )}

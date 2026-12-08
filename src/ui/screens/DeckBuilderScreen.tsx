@@ -26,6 +26,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Swords,
+  Lock,
   X,
 } from 'lucide-react';
 import { GameViewCard, Department, CardType } from '../types';
@@ -34,6 +35,7 @@ import { CardInspectorModal } from '../components/CardInspectorModal';
 import { cardBridge, CardBridge, BridgeDiagnostics } from '../archive/cardBridge';
 import { resolveCardArtwork } from '../archive/cardArtworkRegistry';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
+import { CARD_SORT_OPTIONS, CardSortOption, sortGameViewCards } from '../archive/cardSorting';
 import { ensureExistingPlaceholderLoreMigrated } from '../archive/defaultLorePhrases';
 import {
   isSupervisorCard,
@@ -48,6 +50,11 @@ import {
   STARTER_DECK_ID
 } from '../archive/savedDeckService';
 import { buildRandomLegalPlayerDeck } from '../archive/aiDeckBuilder';
+import {
+  StoryProgressService,
+  resolveGlobalCardAvailability,
+  storyProgressService,
+} from '../story';
 import { ArenaPageShell } from '../components/ui/ArenaPageShell';
 import { ArenaPanel } from '../components/ui/ArenaPanel';
 import { ArenaInput } from '../components/ui/ArenaInput';
@@ -56,6 +63,68 @@ import { ArenaFilterGroup } from '../components/ui/ArenaFilterGroup';
 import { ArenaButton } from '../components/ui/ArenaButton';
 import { ArenaStatusBadge } from '../components/ui/ArenaStatusBadge';
 import { ArenaToast } from '../components/ui/ArenaToast';
+
+export interface DeckCurveAndTypeStats {
+  costCurve: Record<'1' | '2' | '3' | '4' | '5+', number>;
+  maxCurveValue: number;
+  typeCounts: Record<'CHARACTER' | 'EQUIPMENT' | 'INCIDENT' | 'POLICY', number>;
+  supervisorCount: number;
+  totalCards: number;
+  averageShift: string;
+}
+
+export function computeDeckCurveStats(
+  deck: Record<string, number>,
+  catalog: ReadonlyArray<GameViewCard>
+): DeckCurveAndTypeStats {
+  const costCurve: Record<'1' | '2' | '3' | '4' | '5+', number> = {
+    '1': 0,
+    '2': 0,
+    '3': 0,
+    '4': 0,
+    '5+': 0,
+  };
+  const typeCounts: Record<'CHARACTER' | 'EQUIPMENT' | 'INCIDENT' | 'POLICY', number> = {
+    CHARACTER: 0,
+    EQUIPMENT: 0,
+    INCIDENT: 0,
+    POLICY: 0,
+  };
+  let supervisorCount = 0;
+  let totalCards = 0;
+  let totalCost = 0;
+
+  for (const [cardKey, rawCount] of Object.entries(deck)) {
+    const count = Math.max(0, Math.floor(Number(rawCount) || 0));
+    if (count <= 0) continue;
+    const card = catalog.find((c) => c.templateId === cardKey || c.id === cardKey);
+    if (!card) continue;
+
+    totalCards += count;
+    const cost = Math.max(0, Number(card.shiftCost) || 0);
+    totalCost += cost * count;
+
+    const bucket: '1' | '2' | '3' | '4' | '5+' =
+      cost >= 5 ? '5+' : cost <= 1 ? '1' : (String(cost) as '2' | '3' | '4');
+    costCurve[bucket] += count;
+
+    if (card.cardType in typeCounts) {
+      typeCounts[card.cardType] += count;
+    }
+    if (isSupervisorCard(card)) {
+      supervisorCount += count;
+    }
+  }
+
+  return {
+    costCurve,
+    maxCurveValue: Math.max(1, ...Object.values(costCurve)),
+    typeCounts,
+    supervisorCount,
+    totalCards,
+    averageShift: totalCards > 0 ? (totalCost / totalCards).toFixed(1) : '0.0',
+  };
+}
 
 export interface ExecuteDeployParams {
   resolution: {
@@ -352,6 +421,7 @@ export function isDeckDirty(
 export interface StoryDeckBuilderContext {
   campaignId: string;
   campaignTitle: string;
+  lockAllUnownedCards?: boolean;
   unlockedCardIds: string[];
   unlockHints?: Record<string, { label: string }>;
   initialDeck: SavedDeck;
@@ -368,6 +438,7 @@ export interface StoryDeckBuilderContext {
 export interface DeckBuilderScreenProps {
   bridge?: CardBridge;
   deckService?: SavedDeckService;
+  progressService?: StoryProgressService;
   onLaunchMatch?: (deck: SavedDeck) => void;
   storyReturnLabel?: string;
   onReturnToStoryBriefing?: () => void;
@@ -377,6 +448,7 @@ export interface DeckBuilderScreenProps {
 export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   bridge = cardBridge,
   deckService = savedDeckService,
+  progressService = storyProgressService,
   onLaunchMatch,
   storyReturnLabel,
   onReturnToStoryBriefing,
@@ -384,8 +456,19 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 }) => {
   // 1. Catalog & Controller State
   const [controller] = useState(() => new DeckBuilderController(bridge));
-  const [catalog, setCatalog] = useState<GameViewCard[]>(() => controller.getInitialCards());
+  const [catalog, setCatalog] = useState<GameViewCard[]>(() =>
+    storyCampaignContext?.lockAllUnownedCards && typeof bridge.getStaticPlayableCatalogSync === 'function'
+      ? bridge.getStaticPlayableCatalogSync()
+      : controller.getInitialCards()
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [, setStoryProgressTick] = useState(0);
+
+  useEffect(() => {
+    return progressService.subscribe(() => {
+      setStoryProgressTick((n) => n + 1);
+    });
+  }, [progressService]);
 
   // 2. Saved Decks & Active Deck State
   const [savedDecks, setSavedDecks] = useState<SavedDeck[]>(() => deckService.getAllDecks());
@@ -398,14 +481,40 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   const [showSwitchWarning, setShowSwitchWarning] = useState<boolean>(false);
   const [showStarterResetModal, setShowStarterResetModal] = useState<boolean>(false);
 
+  const globalAvailability = resolveGlobalCardAvailability({ progressService });
   const isStoryContext = Boolean(storyCampaignContext);
+  const lockAllUnownedForStory = Boolean(storyCampaignContext?.lockAllUnownedCards);
   const storyUnlockedSet = new Set(storyCampaignContext?.unlockedCardIds ?? []);
+  const isCardKeyLockedForDeck = (key: string): boolean => {
+    if (!key) return false;
+    if (!storyCampaignContext) {
+      return !globalAvailability.isCardUnlocked(key);
+    }
+    if (lockAllUnownedForStory) {
+      return !storyUnlockedSet.has(key);
+    }
+    const isImported =
+      !BUILT_IN_CARD_IDS.has(key);
+    if (isImported) return false;
+    return !storyUnlockedSet.has(key);
+  };
   const isCardLockedForStory = (card: GameViewCard): boolean => {
-    if (!storyCampaignContext) return false;
     const key = card.templateId || card.id;
+    if (!storyCampaignContext) {
+      return !globalAvailability.isCardUnlocked(key);
+    }
+    if (lockAllUnownedForStory) {
+      return !storyUnlockedSet.has(key);
+    }
     const isImported = !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
     if (isImported) return false;
     return !storyUnlockedSet.has(key);
+  };
+  const getLockHintForCard = (cardKey: string): string => {
+    if (storyCampaignContext) {
+      return storyCampaignContext.unlockHints?.[cardKey]?.label || 'Unlock in Story Mode';
+    }
+    return globalAvailability.unlockHints[cardKey]?.label || 'Unlock in Story Mode';
   };
 
   const activeSavedDeck = storyCampaignContext
@@ -429,7 +538,25 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   const [selectedType, setSelectedType] = useState<CardType | 'ALL'>('ALL');
   const [selectedSource, setSelectedSource] = useState<CardSourceFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [inspectedCard, setInspectedCard] = useState<GameViewCard | null>(null);
+  const [sortBy, setSortBy] = useState<CardSortOption>('DEFAULT');
+  const [inspectedCardState, setInspectedCardState] = useState<{
+    card: GameViewCard;
+    isLocked: boolean;
+    lockedHint?: string;
+  } | null>(null);
+  const setInspectedCard = (card: GameViewCard | null) => {
+    if (!card) {
+      setInspectedCardState(null);
+      return;
+    }
+    const key = card.templateId || card.id;
+    const locked = isCardLockedForStory(card);
+    setInspectedCardState({
+      card,
+      isLocked: locked,
+      lockedHint: locked ? getLockHintForCard(key) : undefined,
+    });
+  };
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -572,7 +699,10 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
         .map(([cardId, quantity]) => ({ cardId, quantity }));
       const lockedEntries = entries.filter((entry) => {
         const card = catalog.find((c) => c.templateId === entry.cardId || c.id === entry.cardId);
-        return card ? isCardLockedForStory(card) : BUILT_IN_CARD_IDS.has(entry.cardId) && !storyUnlockedSet.has(entry.cardId);
+        if (card) return isCardLockedForStory(card);
+        return lockAllUnownedForStory
+          ? !storyUnlockedSet.has(entry.cardId)
+          : BUILT_IN_CARD_IDS.has(entry.cardId) && !storyUnlockedSet.has(entry.cardId);
       });
       if (entries.length === 0 || !resolution.isComplete || resolution.errors.length > 0 || lockedEntries.length > 0) {
         const validationErrors = [
@@ -632,6 +762,27 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
         success: false,
         isPersistent: isStoragePersistent,
         error: msg,
+      };
+    }
+
+    const lockedEntriesInDeck = Object.entries(deck)
+      .filter(([cardId, q]) => q > 0 && isCardKeyLockedForDeck(cardId))
+      .map(([cardId]) => cardId);
+    if (lockedEntriesInDeck.length > 0) {
+      const msg = `Remove ${lockedEntriesInDeck.length} locked card(s) or unlock them in Story Mode before saving.`;
+      showToast(msg);
+      return {
+        id: activeDeckId,
+        name: trimmedName,
+        cards: Object.entries(deck)
+          .filter(([, q]) => q > 0)
+          .map(([cardId, quantity]) => ({ cardId, quantity })),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        success: false,
+        isPersistent: isStoragePersistent,
+        error: msg,
+        validationErrors: [msg],
       };
     }
 
@@ -716,9 +867,21 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     updatedAt: new Date().toISOString(),
   };
 
+  const lockedDeckCardIds = Object.entries(deck)
+    .filter(([cardId, count]) => count > 0 && isCardKeyLockedForDeck(cardId))
+    .map(([cardId]) => cardId);
+  const hasLockedDeckCards = lockedDeckCardIds.length > 0;
   const resolution = deckService.resolveDeck(currentSavedDeck, catalog);
 
   const handleDeployToBattlefield = (): ExecuteDeployResult => {
+    if (hasLockedDeckCards) {
+      const msg = `Cannot deploy: ${lockedDeckCardIds.length} card(s) in this roster are locked until unlocked in Story Mode.`;
+      showToast(msg);
+      return {
+        deployed: false,
+        reason: 'SAVE_FAILED',
+      };
+    }
     return executeDeckDeployment({
       resolution,
       totalDeckCards,
@@ -731,11 +894,11 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   // 8. Card Addition Logic (Enforcing 30 Cards, Source 2-Copy Limit, 1 Supervisor, Option A)
   const addCardToDeck = (card: GameViewCard) => {
     if (isCardLockedForStory(card)) {
-      const hint = storyCampaignContext?.unlockHints?.[card.templateId || card.id]?.label;
+      const hint = getLockHintForCard(card.templateId || card.id);
       showToast(
         hint
-          ? `"${card.name}" is locked for Story Mode (Unlock: ${hint}).`
-          : `"${card.name}" is not yet unlocked in this Story campaign.`
+          ? `"${card.name}" is locked (Unlock: ${hint}).`
+          : `"${card.name}" is not yet unlocked in Story Mode.`
       );
       return;
     }
@@ -826,28 +989,24 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     }
   };
 
-  // 10. Filtered Catalog
-  const filteredCatalog = filterDeckCatalog(catalog, {
-    dept: selectedDept,
-    cardType: selectedType,
-    source: selectedSource,
-    searchQuery,
-  });
+  // 10. Filtered & Sorted Catalog
+  const filteredCatalog = sortGameViewCards(
+    filterDeckCatalog(catalog, {
+      dept: selectedDept,
+      cardType: selectedType,
+      source: selectedSource,
+      searchQuery,
+    }),
+    sortBy
+  );
 
   const importedCatalogCount = catalog.filter(
     (c) => !BUILT_IN_CARD_IDS.has(c.templateId) && !BUILT_IN_CARD_IDS.has(c.id)
   ).length;
 
-  // 11. Shift Cost Curve Calculation
-  const costCurve: { [cost: string]: number } = { '1': 0, '2': 0, '3': 0, '4': 0, '5+': 0 };
-  Object.entries(deck).forEach(([cardKey, count]) => {
-    const card = catalog.find((c) => c.templateId === cardKey || c.id === cardKey);
-    if (!card) return;
-    const bucket = card.shiftCost >= 5 ? '5+' : String(card.shiftCost);
-    costCurve[bucket] = (costCurve[bucket] || 0) + count;
-  });
-
-  const maxCurveValue = Math.max(1, ...Object.values(costCurve));
+  // 11. Shift Cost Curve & Card Type Breakdown
+  const deckStats = computeDeckCurveStats(deck, catalog);
+  const { costCurve, maxCurveValue } = deckStats;
 
   const sourceOptions: ReadonlyArray<{ value: CardSourceFilter; label: string }> = [
     { value: 'ALL', label: 'ALL SOURCES' },
@@ -1078,29 +1237,40 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                 </p>
               </div>
 
-              {/* Search Input */}
-              <div className="w-full sm:w-64 shrink-0">
-                <ArenaInput
-                  type="text"
+              {/* Search & Sort Controls */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                <ArenaSelect
                   size="sm"
-                  aria-label="Search deck catalog"
-                  placeholder="Search name, ability, keyword..."
-                  value={searchQuery}
-                  onChange={(val) => setSearchQuery(val)}
-                  leadingContent={<Search className="w-3.5 h-3.5" aria-hidden="true" />}
-                  trailingContent={
-                    searchQuery.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        aria-label="Clear catalog search"
-                        className="p-0.5 rounded transition-colors duration-150 motion-reduce:transition-none hover:text-[var(--bw-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bw-focus-ring)] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    ) : undefined
-                  }
+                  aria-label="Sort deck catalog"
+                  data-testid="deckbuilder-sort-select"
+                  value={sortBy}
+                  onChange={(val) => setSortBy(val as CardSortOption)}
+                  options={CARD_SORT_OPTIONS}
+                  containerClassName="w-full sm:w-48"
                 />
+                <div className="w-full sm:w-56">
+                  <ArenaInput
+                    type="text"
+                    size="sm"
+                    aria-label="Search deck catalog"
+                    placeholder="Search name, ability, keyword..."
+                    value={searchQuery}
+                    onChange={(val) => setSearchQuery(val)}
+                    leadingContent={<Search className="w-3.5 h-3.5" aria-hidden="true" />}
+                    trailingContent={
+                      searchQuery.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery('')}
+                          aria-label="Clear catalog search"
+                          className="p-0.5 rounded transition-colors duration-150 motion-reduce:transition-none hover:text-[var(--bw-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bw-focus-ring)] cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      ) : undefined
+                    }
+                  />
+                </div>
               </div>
             </div>
 
@@ -1139,20 +1309,23 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                 style={{ color: 'var(--bw-text-muted)' }}
               >
                 <div className="italic">No cards match your filter criteria.</div>
-                {(selectedDept !== 'ALL' || selectedType !== 'ALL' || selectedSource !== 'ALL' || searchQuery.trim() !== '') && (
-                  <button
-                    type="button"
-                    data-testid="deckbuilder-reset-filters-btn"
-                    onClick={() => {
-                      setSelectedDept('ALL');
-                      setSelectedType('ALL');
-                      setSelectedSource('ALL');
-                      setSearchQuery('');
-                    }}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-[11px] transition-colors cursor-pointer"
-                  >
-                    Reset Filters
-                  </button>
+                {(selectedDept !== 'ALL' || selectedType !== 'ALL' || selectedSource !== 'ALL' || searchQuery.trim() !== '' || sortBy !== 'DEFAULT') && (
+                  <div className="flex justify-center">
+                    <ArenaButton
+                      variant="utility"
+                      size="sm"
+                      data-testid="deckbuilder-reset-filters-btn"
+                      onClick={() => {
+                        setSelectedDept('ALL');
+                        setSelectedType('ALL');
+                        setSelectedSource('ALL');
+                        setSearchQuery('');
+                        setSortBy('DEFAULT');
+                      }}
+                    >
+                      Reset Filters
+                    </ArenaButton>
+                  </div>
                 )}
               </div>
             ) : (
@@ -1172,13 +1345,24 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                   const isImported =
                     !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
                   const isStoryLocked = isCardLockedForStory(card);
-                  const unlockHint = isStoryLocked
-                    ? storyCampaignContext?.unlockHints?.[cardKey]?.label || 'Unlock in Story Mode'
-                    : undefined;
+                  const unlockHint = isStoryLocked ? getLockHintForCard(cardKey) : undefined;
 
                   return (
-                    <div key={card.id} className="flex flex-col items-center">
-                      <div className="relative" data-testid={isStoryLocked ? `story-locked-card-${cardKey}` : undefined}>
+                    <div
+                      key={card.id}
+                      className="flex flex-col items-center transition-transform duration-150 motion-reduce:transition-none hover:-translate-y-1"
+                    >
+                      <div
+                        className={`relative rounded-xl transition-shadow duration-150 ${
+                          isStoryLocked
+                            ? 'opacity-65 saturate-[0.3] brightness-[0.65]'
+                            : countInDeck > 0
+                              ? 'ring-2 ring-amber-400/60 shadow-[0_0_16px_rgba(245,158,11,0.18)]'
+                              : ''
+                        }`}
+                        data-card-locked={isStoryLocked ? 'true' : 'false'}
+                        data-testid={isStoryLocked ? `story-locked-card-${cardKey}` : undefined}
+                      >
                         <CardView
                           card={card}
                           size="compact"
@@ -1191,6 +1375,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                             title={unlockHint}
                             className="absolute inset-0 bg-slate-950/75 rounded-xl pointer-events-none flex flex-col items-center justify-center p-2 text-center gap-1"
                           >
+                            <Lock className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                             <ArenaStatusBadge status="warning">LOCKED</ArenaStatusBadge>
                             <span className="text-[9px] text-amber-200/90 leading-tight line-clamp-2">
                               {unlockHint}
@@ -1280,7 +1465,9 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                     </ArenaStatusBadge>
                   </div>
                   <p className="text-[11px] text-slate-300 leading-snug">
-                    All imported cards + unlocked Official Set 1 cards are eligible. Global saved rosters remain untouched.
+                    {lockAllUnownedForStory
+                      ? 'Only cards unlocked in this Story campaign (starting roster + encounter rewards) are eligible. Global saved rosters remain untouched.'
+                      : 'All imported cards + unlocked Official Set 1 cards are eligible. Global saved rosters remain untouched.'}
                   </p>
                 </div>
               ) : (
@@ -1458,15 +1645,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                   <span>Shift Length Curve</span>
                 </span>
                 <span className="bw-font-mono" style={{ color: 'var(--bw-text-secondary)' }}>
-                  Avg:{' '}
-                  {totalDeckCards > 0
-                    ? (
-                        Object.entries(deck).reduce((sum, [id, count]) => {
-                          const c = catalog.find((crd) => crd.templateId === id || crd.id === id);
-                          return sum + (c ? c.shiftCost * count : 0);
-                        }, 0) / totalDeckCards
-                      ).toFixed(1)
-                    : '0.0'}
+                  Avg: {deckStats.averageShift}
                 </span>
               </div>
               <div className="flex items-end justify-between gap-2 pt-1">
@@ -1497,15 +1676,50 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                         className="bw-font-mono text-[10px]"
                         style={{ color: 'var(--bw-text-muted)' }}
                       >
-                        {cost}
+                        {cost === '1' ? '≤1' : cost}
                       </span>
                     </div>
                   );
                 })}
               </div>
+              {/* Compact Roster Type Mix Strip */}
+              <div
+                data-testid="deckbuilder-type-breakdown"
+                className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-between gap-1.5 text-[10px] bw-font-mono"
+                style={{ borderColor: 'var(--bw-divider-subtle)', color: 'var(--bw-text-secondary)' }}
+              >
+                <span>Char {deckStats.typeCounts.CHARACTER}</span>
+                <span>Equip {deckStats.typeCounts.EQUIPMENT}</span>
+                <span>Inc {deckStats.typeCounts.INCIDENT}</span>
+                <span>Pol {deckStats.typeCounts.POLICY}</span>
+                <span
+                  style={{
+                    color:
+                      deckStats.supervisorCount === 1
+                        ? 'var(--bw-emerald-bright)'
+                        : deckStats.supervisorCount > 1
+                          ? 'var(--bw-crimson-bright)'
+                          : 'var(--bw-brass-bright)',
+                  }}
+                >
+                  Sup {deckStats.supervisorCount}/1
+                </span>
+              </div>
             </div>
 
             {/* Active Deck Card List */}
+            {hasLockedDeckCards && (
+              <div
+                role="alert"
+                data-testid="deckbuilder-locked-cards-warning"
+                className="p-2.5 rounded-lg border border-amber-500/45 bg-amber-950/30 text-[11px] text-amber-200 leading-snug flex items-start gap-2"
+              >
+                <Lock className="w-3.5 h-3.5 text-amber-300 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {lockedDeckCardIds.length} card(s) in this saved roster are still locked in Story Mode. Saved entries are preserved untouched, but locked cards must be unlocked or swapped before saving/deploying.
+                </span>
+              </div>
+            )}
             <div
               data-testid="deckbuilder-active-roster-list"
               className="max-h-72 lg:max-h-[calc(100vh-29rem)] min-h-[160px] overflow-y-auto space-y-1.5 pr-1"
@@ -1580,13 +1794,14 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
                   const deptColor = getDepartmentColor(card.department);
                   const thumbUrl = resolveCardArtwork(card.templateId || card.id, card.imageUrl);
+                  const isEntryLocked = isCardKeyLockedForDeck(cardKey);
 
                   return (
                     <div
                       key={cardKey}
                       style={{
                         backgroundColor: 'var(--bw-surface-obsidian)',
-                        borderColor: 'var(--bw-border-iron)',
+                        borderColor: isEntryLocked ? 'var(--bw-border-crimson)' : 'var(--bw-border-iron)',
                       }}
                       className="flex items-center justify-between p-1.5 rounded-lg border transition-colors duration-150 motion-reduce:transition-none hover:border-[var(--bw-border-brass)]"
                     >
@@ -1631,13 +1846,23 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                             className="text-xs font-bold truncate"
                             style={{ color: 'var(--bw-text-primary)' }}
                           >
-                            {card.name}
+                            {isEntryLocked ? 'Locked Story Card' : card.name}
                           </div>
-                          <span
-                            className={`text-[8px] uppercase font-semibold px-1 rounded border inline-block mt-0.5 ${deptColor}`}
-                          >
-                            {getDepartmentDisplayName(card.department)}
-                          </span>
+                          <div className="flex items-center gap-1 mt-0.5">
+                            <span
+                              className={`text-[8px] uppercase font-semibold px-1 rounded border inline-block ${deptColor}`}
+                            >
+                              {getDepartmentDisplayName(card.department)}
+                            </span>
+                            {isEntryLocked && (
+                              <span
+                                data-testid={`deck-roster-locked-badge-${cardKey}`}
+                                className="text-[8px] uppercase font-black px-1 rounded border border-amber-500/45 bg-amber-950/50 text-amber-300"
+                              >
+                                LOCKED
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </button>
 
@@ -1707,7 +1932,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                     onReturnToStoryBriefing();
                   }
                 }}
-                disabled={!resolution.isComplete}
+                disabled={!resolution.isComplete || hasLockedDeckCards}
                 leftIcon={<Save className="w-4 h-4" aria-hidden="true" />}
               >
                 {isStoryContext ? 'SAVE & RETURN TO BRIEFING' : 'SAVE & RETURN TO STORY'}
@@ -1718,7 +1943,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                 size="md"
                 fullWidth
                 onClick={handleDeployToBattlefield}
-                disabled={!resolution.isComplete}
+                disabled={!resolution.isComplete || hasLockedDeckCards}
                 leftIcon={<Swords className="w-4 h-4" aria-hidden="true" />}
               >
                 DEPLOY ROSTER TO BATTLEFIELD
@@ -1730,7 +1955,9 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
       {/* Card Inspector Modal */}
       <CardInspectorModal
-        card={inspectedCard}
+        card={inspectedCardState?.card ?? null}
+        isLocked={inspectedCardState?.isLocked}
+        lockedHint={inspectedCardState?.lockedHint}
         onClose={() => setInspectedCard(null)}
         onUpdateCard={(updatedCard) => {
           setCatalog((prev) =>
@@ -1738,7 +1965,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
               c.id === updatedCard.id || c.templateId === updatedCard.templateId ? updatedCard : c
             )
           );
-          setInspectedCard(updatedCard);
+          setInspectedCardState((prev) => (prev ? { ...prev, card: updatedCard } : null));
         }}
       />
     </ArenaPageShell>

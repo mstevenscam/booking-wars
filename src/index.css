@@ -442,6 +442,103 @@
   pointer-events: none;
 }
 
+/* Stage 2: 2D Illustrated Campus Battlefield Environment Layers (Rental Centre Prototype) */
+.battlefield-2d-illustrated-layer {
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+}
+
+.battlefield-2d-scrim-rental {
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(24, 28, 34, 0.14) 0%, rgba(15, 20, 28, 0.42) 68%, rgba(10, 14, 20, 0.68) 100%),
+    linear-gradient(180deg, rgba(15, 23, 42, 0.28) 0%, rgba(15, 23, 42, 0.08) 28%, rgba(15, 23, 42, 0.08) 76%, rgba(12, 16, 24, 0.34) 100%);
+}
+
+/* Opaque, calm warm-neutral institutional matte playing surface for strong card & text contrast */
+.hearthstone-play-mat.battlefield-mat-rental-matte {
+  background-color: #dfd3be;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, rgba(255, 252, 245, 0.35) 0%, rgba(180, 158, 126, 0.18) 58%, rgba(105, 86, 62, 0.34) 100%),
+    linear-gradient(180deg, #e5dac6 0%, #d9cab0 52%, #cbba9d 100%);
+  border-color: #6f5a42;
+  box-shadow:
+    inset 0 4px 16px rgba(20, 24, 32, 0.38),
+    inset 0 0 36px rgba(90, 74, 52, 0.22),
+    0 6px 14px rgba(10, 14, 22, 0.45);
+}
+
+/* Film Studio 2D Scrim & Opaque Production Counter Mat */
+.battlefield-2d-scrim-studio {
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(16, 20, 28, 0.12) 0%, rgba(10, 14, 22, 0.44) 68%, rgba(6, 9, 15, 0.72) 100%),
+    linear-gradient(180deg, rgba(12, 16, 26, 0.30) 0%, rgba(12, 16, 26, 0.08) 28%, rgba(12, 16, 26, 0.08) 76%, rgba(8, 12, 20, 0.36) 100%);
+}
+
+.hearthstone-play-mat.battlefield-mat-studio-matte {
+  background-color: #dad2c3;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, rgba(250, 248, 242, 0.32) 0%, rgba(168, 154, 132, 0.2) 58%, rgba(82, 74, 62, 0.38) 100%),
+    linear-gradient(180deg, #dfd7c9 0%, #d2c8b6 52%, #c1b59f 100%);
+  border-color: #5b5145;
+  box-shadow:
+    inset 0 4px 16px rgba(12, 16, 24, 0.42),
+    inset 0 0 36px rgba(68, 60, 48, 0.24),
+    0 6px 14px rgba(8, 12, 20, 0.48);
+}
+
+/* December Campus (CHRISTMAS_FANTASY) 2D Scrim & Opaque Warm Counter Mat */
+.battlefield-2d-scrim-holiday {
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(22, 26, 24, 0.12) 0%, rgba(14, 20, 18, 0.42) 68%, rgba(9, 14, 14, 0.68) 100%),
+    linear-gradient(180deg, rgba(14, 22, 20, 0.28) 0%, rgba(14, 22, 20, 0.08) 28%, rgba(14, 22, 20, 0.08) 76%, rgba(10, 16, 16, 0.34) 100%);
+}
+
+.hearthstone-play-mat.battlefield-mat-holiday-matte {
+  background-color: #e2d8c7;
+  background-image:
+    radial-gradient(ellipse at 50% 50%, rgba(255, 250, 240, 0.36) 0%, rgba(182, 160, 128, 0.18) 58%, rgba(96, 78, 56, 0.34) 100%),
+    linear-gradient(180deg, #e7decb 0%, #dcd0b9 52%, #cebfa3 100%);
+  border-color: #675844;
+  box-shadow:
+    inset 0 4px 16px rgba(18, 22, 20, 0.36),
+    inset 0 0 36px rgba(84, 68, 48, 0.22),
+    0 6px 14px rgba(10, 16, 14, 0.45);
+}
+
+/* Harmonized institutional walnut-bronze outer bezel for illustrated campus boards */
+.hearthstone-board-chassis.battlefield-chassis-campus {
+  background: linear-gradient(180deg, #4b3d2f 0%, #34291f 38%, #221a13 78%, #15100c 100%);
+  border-color: #826a4e;
+  box-shadow:
+    0 32px 72px -12px rgba(0, 0, 0, 0.92),
+    0 0 0 2px #b59264,
+    inset 0 2px 5px rgba(255, 244, 224, 0.24),
+    inset 0 -8px 22px rgba(0, 0, 0, 0.85);
+}
+
+/* High-contrast recessed architectural bays so BAY 1-5 labels read cleanly on matte campus surfaces */
+.battlefield-mat-rental-matte .card-slot-3d,
+.battlefield-mat-studio-matte .card-slot-3d,
+.battlefield-mat-holiday-matte .card-slot-3d {
+  background: radial-gradient(circle at 50% 42%, rgba(206, 188, 158, 0.48) 0%, rgba(164, 142, 108, 0.56) 72%, rgba(128, 106, 76, 0.68) 100%);
+  border: 2px dashed rgba(102, 78, 48, 0.68);
+  box-shadow:
+    inset 0 2px 8px rgba(48, 34, 18, 0.26),
+    inset 0 0 12px rgba(68, 48, 26, 0.14),
+    0 1px 1px rgba(255, 252, 244, 0.38);
+}
+
+.battlefield-mat-rental-matte .card-slot-3d:hover,
+.battlefield-mat-studio-matte .card-slot-3d:hover,
+.battlefield-mat-holiday-matte .card-slot-3d:hover {
+  border-color: rgba(180, 114, 18, 0.92);
+  background: radial-gradient(circle at 50% 42%, rgba(245, 198, 112, 0.38) 0%, rgba(180, 148, 102, 0.54) 72%, rgba(138, 110, 72, 0.68) 100%);
+  box-shadow:
+    inset 0 2px 10px rgba(72, 46, 14, 0.24),
+    0 0 14px rgba(245, 158, 11, 0.28);
+}
+
 /* Tactical Counter Surface Patterns */
 .counter-wood-grain {
   background-color: #0b0e14;
@@ -2861,5 +2958,444 @@
   .comic-entrance-slam, .comic-entrance-slide, .comic-balloon-pop, .comic-caption-in,
   .comic-inset-enter-left, .comic-inset-enter-right, .comic-inset-breathe {
     animation: none !important;
+  }
+}
+
+/* ===== Cinematic Opening Title Animation ===== */
+.bw-intro-overlay {
+  --bw-intro-duration: 6300ms;
+  background:
+    radial-gradient(ellipse 68% 58% at 50% 47%, rgba(28, 22, 14, 0.42) 0%, rgba(11, 10, 12, 0.96) 54%, #030406 100%),
+    #030406;
+  opacity: 1;
+  transition: opacity 600ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.bw-intro-overlay.bw-intro-exiting {
+  opacity: 0;
+}
+
+.bw-intro-overlay.bw-intro-reduced {
+  transition: opacity 380ms ease-out;
+}
+
+@keyframes bwIntroAtmoBloom {
+  0% {
+    opacity: 0;
+    transform: scale(0.84);
+  }
+  19% {
+    opacity: 0.42;
+    transform: scale(0.95);
+  }
+  44.4% {
+    opacity: 0.85;
+    transform: scale(1.03);
+  }
+  74% {
+    opacity: 0.58;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.44;
+    transform: scale(1);
+  }
+}
+
+@keyframes bwIntroParticleDrift {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.6);
+  }
+  16% {
+    opacity: 0.72;
+  }
+  76% {
+    opacity: 0.5;
+    transform: translate3d(var(--bw-dx, 10px), -24px, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--bw-dx, 14px), -36px, 0) scale(0.75);
+  }
+}
+
+@keyframes bwIntroLineConverge {
+  0%,
+  18% {
+    opacity: 0;
+    stroke-dashoffset: var(--bw-dash, 340);
+  }
+  26% {
+    opacity: 0.82;
+  }
+  44.4% {
+    opacity: 0.95;
+    stroke-dashoffset: 0;
+  }
+  72% {
+    opacity: 0.44;
+    stroke-dashoffset: 0;
+  }
+  100% {
+    opacity: 0.34;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes bwIntroCoreFlare {
+  0%,
+  20% {
+    opacity: 0;
+    transform: scale(0.42);
+  }
+  38% {
+    opacity: 0.56;
+    transform: scale(0.88);
+  }
+  45.5% {
+    opacity: 0.95;
+    transform: scale(1.14);
+  }
+  66% {
+    opacity: 0.36;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0.24;
+    transform: scale(1);
+  }
+}
+
+@keyframes bwIntroImpactRing {
+  0%,
+  43% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  46% {
+    opacity: 0.7;
+    transform: scale(0.72);
+  }
+  62% {
+    opacity: 0.24;
+    transform: scale(1.22);
+  }
+  78%,
+  100% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+@keyframes bwIntroLogoReveal {
+  0%,
+  41% {
+    opacity: 0;
+    transform: scale(0.91) translateY(8px);
+    filter: brightness(0.72) drop-shadow(0 0 0 rgba(212, 175, 55, 0));
+  }
+  45% {
+    opacity: 0.55;
+    transform: scale(0.965) translateY(2px);
+    filter: brightness(1.05) drop-shadow(0 8px 24px rgba(212, 175, 55, 0.25));
+  }
+  52.5% {
+    opacity: 1;
+    transform: scale(1.024) translateY(0);
+    filter: brightness(1.16) drop-shadow(0 0 40px rgba(226, 184, 92, 0.42));
+  }
+  65%,
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: brightness(1.02) drop-shadow(0 18px 44px rgba(0, 0, 0, 0.92));
+  }
+}
+
+@keyframes bwIntroLogoSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-115%) skewX(-22deg);
+  }
+  18% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(125%) skewX(-22deg);
+  }
+}
+
+@keyframes bwIntroRuleDraw {
+  0%,
+  75% {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+  88%,
+  100% {
+    opacity: 0.78;
+    transform: scaleX(1);
+  }
+}
+
+@keyframes bwIntroSubtitleReveal {
+  0%,
+  75.5% {
+    opacity: 0;
+    transform: translateY(7px);
+    letter-spacing: 0.34em;
+  }
+  89%,
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.24em;
+  }
+}
+
+.bw-intro-atmo-bloom {
+  animation: bwIntroAtmoBloom var(--bw-intro-duration, 6300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-intro-particle {
+  animation: bwIntroParticleDrift var(--bw-p-dur, 5200ms) ease-in-out var(--bw-p-delay, 0ms) both;
+}
+
+.bw-intro-line {
+  stroke-dasharray: var(--bw-dash, 340);
+  animation: bwIntroLineConverge var(--bw-intro-duration, 6300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-intro-core-flare {
+  animation: bwIntroCoreFlare var(--bw-intro-duration, 6300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-intro-impact-ring {
+  animation: bwIntroImpactRing var(--bw-intro-duration, 6300ms) ease-out both;
+}
+
+.bw-intro-logo-stage {
+  animation: bwIntroLogoReveal var(--bw-intro-duration, 6300ms) cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.bw-intro-logo-mask-layer {
+  -webkit-mask-image: var(--bw-intro-logo-mask);
+  mask-image: var(--bw-intro-logo-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+.bw-intro-logo-sweep-band {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 240, 198, 0.14) 26%,
+    rgba(255, 232, 172, 0.56) 50%,
+    rgba(255, 240, 198, 0.12) 74%,
+    transparent 100%
+  );
+  animation: bwIntroLogoSweep 1450ms cubic-bezier(0.25, 0.8, 0.25, 1) 3250ms both;
+}
+
+.bw-intro-subtitle-rule {
+  animation: bwIntroRuleDraw var(--bw-intro-duration, 6300ms) ease-out both;
+}
+
+.bw-intro-subtitle {
+  animation: bwIntroSubtitleReveal var(--bw-intro-duration, 6300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-intro-reduced .bw-intro-atmo-bloom,
+.bw-intro-reduced .bw-intro-particle,
+.bw-intro-reduced .bw-intro-line,
+.bw-intro-reduced .bw-intro-core-flare,
+.bw-intro-reduced .bw-intro-impact-ring,
+.bw-intro-reduced .bw-intro-logo-stage,
+.bw-intro-reduced .bw-intro-logo-sweep-band,
+.bw-intro-reduced .bw-intro-subtitle-rule,
+.bw-intro-reduced .bw-intro-subtitle {
+  animation: none !important;
+}
+
+.bw-intro-reduced .bw-intro-logo-stage,
+.bw-intro-reduced .bw-intro-subtitle,
+.bw-intro-reduced .bw-intro-subtitle-rule {
+  opacity: 1 !important;
+  transform: none !important;
+  filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.9)) !important;
+}
+
+.bw-intro-reduced .bw-intro-logo-mask-layer,
+.bw-intro-reduced .bw-intro-impact-ring,
+.bw-intro-reduced .bw-intro-particle {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-intro-overlay {
+    transition: opacity 380ms ease-out;
+  }
+
+  .bw-intro-atmo-bloom,
+  .bw-intro-particle,
+  .bw-intro-line,
+  .bw-intro-core-flare,
+  .bw-intro-impact-ring,
+  .bw-intro-logo-stage,
+  .bw-intro-logo-sweep-band,
+  .bw-intro-subtitle-rule,
+  .bw-intro-subtitle {
+    animation: none !important;
+  }
+
+  .bw-intro-logo-stage,
+  .bw-intro-subtitle,
+  .bw-intro-subtitle-rule {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: drop-shadow(0 14px 36px rgba(0, 0, 0, 0.9)) !important;
+  }
+
+  .bw-intro-logo-mask-layer,
+  .bw-intro-impact-ring,
+  .bw-intro-particle {
+    display: none !important;
+  }
+}
+
+/* ===== Story Gift Card Reveal Animation ===== */
+.bw-gift-wrap {
+  background:
+    radial-gradient(ellipse 80% 72% at 50% 42%, rgba(196, 148, 68, 0.2) 0%, rgba(36, 27, 17, 0.92) 56%, #0b0a0c 100%),
+    #0b0a0c;
+  border: 1.5px solid rgba(212, 175, 55, 0.62);
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.88),
+    0 0 18px rgba(212, 175, 55, 0.2),
+    inset 0 1px 1px rgba(255, 238, 186, 0.22);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.bw-gift-wrap:hover,
+.bw-gift-wrap:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(243, 214, 120, 0.92);
+  box-shadow:
+    0 16px 30px -6px rgba(0, 0, 0, 0.92),
+    0 0 24px rgba(229, 193, 88, 0.34),
+    inset 0 1px 2px rgba(255, 244, 210, 0.3);
+}
+
+@keyframes bwGiftShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-20deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  55% {
+    opacity: 0.75;
+  }
+  72%,
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.bw-gift-shimmer-band {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 240, 198, 0.08) 28%,
+    rgba(255, 232, 168, 0.32) 50%,
+    rgba(255, 240, 198, 0.08) 72%,
+    transparent 100%
+  );
+  animation: bwGiftShimmer 3.6s ease-in-out infinite;
+}
+
+@keyframes bwGiftUnwrapCover {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  35% {
+    opacity: 0.9;
+    transform: scale(1.04);
+    filter: brightness(1.32);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.1);
+    filter: brightness(1.45);
+  }
+}
+
+@keyframes bwGiftCardEmerge {
+  0% {
+    opacity: 0.15;
+    transform: scale(0.92);
+    filter: drop-shadow(0 0 28px rgba(235, 192, 86, 0.75));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.025);
+    filter: drop-shadow(0 0 22px rgba(235, 192, 86, 0.52));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.75));
+  }
+}
+
+.bw-gift-unwrap-cover {
+  animation: bwGiftUnwrapCover 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bw-gift-card-emerge {
+  animation: bwGiftCardEmerge 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bw-gift-reduced .bw-gift-shimmer-band {
+  display: none !important;
+}
+
+.bw-gift-reduced .bw-gift-unwrap-cover,
+.bw-gift-reduced .bw-gift-card-emerge {
+  animation: none !important;
+  transition: opacity 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-gift-shimmer-band {
+    display: none !important;
+  }
+
+  .bw-gift-wrap {
+    transition: border-color 150ms ease;
+  }
+
+  .bw-gift-wrap:hover,
+  .bw-gift-wrap:focus-visible {
+    transform: none;
+  }
+
+  .bw-gift-unwrap-cover,
+  .bw-gift-card-emerge {
+    animation: none !important;
+    transition: opacity 180ms ease-out;
   }
 }

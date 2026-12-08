@@ -111,7 +111,7 @@ export const EncounterCardTile: React.FC<EncounterCardTileProps> = ({
         data-encounter-kind={encounter.kind}
         aria-label={`${encounter.title} — ${badgeLabel}`}
         className={[
-          'w-full text-left rounded-xl story-ux2-encounter-card relative overflow-hidden flex items-center justify-between gap-3',
+          'w-full text-left rounded-xl story-ux2-encounter-card relative overflow-hidden flex items-center justify-between gap-3 transition-all duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f2d488]',
           isBoss
             ? isEvaBoss
               ? 'px-4 py-3.5 min-h-[84px] story-boss-banner story-ux2-eva-showcase'
@@ -123,15 +123,15 @@ export const EncounterCardTile: React.FC<EncounterCardTileProps> = ({
               : 'bg-[#0b0f17]/75 border-white/[0.06] opacity-55 cursor-not-allowed'
             : isCurrent
               ? isBoss
-                ? 'cursor-pointer ring-1 ring-[#e7c86e]/70'
-                : 'bg-[#171c29] border-[#d4af37]/65 hover:border-[#e7c86e] shadow-[0_0_18px_rgba(212,175,55,0.14)] cursor-pointer'
+                ? 'cursor-pointer ring-1 ring-[#e7c86e]/75 hover:-translate-y-0.5 shadow-[0_0_24px_rgba(212,175,55,0.2)]'
+                : 'bg-[#1a2030] border-[#e7c86e]/75 hover:border-[#f3d678] hover:-translate-y-0.5 shadow-[0_0_22px_rgba(212,175,55,0.18)] cursor-pointer'
               : isCompleted
                 ? isBoss
-                  ? 'cursor-pointer hover:brightness-110'
-                  : 'bg-[#101521]/90 border-emerald-500/35 hover:border-emerald-400/60 cursor-pointer'
+                  ? 'cursor-pointer hover:brightness-110 hover:-translate-y-0.5'
+                  : 'bg-[#101521]/90 border-emerald-500/35 hover:border-emerald-400/70 hover:-translate-y-0.5 cursor-pointer'
                 : isBoss
-                  ? 'cursor-pointer hover:brightness-110'
-                  : 'bg-[#121723] border-white/15 hover:border-[#d4af37]/50 cursor-pointer',
+                  ? 'cursor-pointer hover:brightness-110 hover:-translate-y-0.5'
+                  : 'bg-[#121723] border-white/15 hover:border-[#d4af37]/55 hover:-translate-y-0.5 cursor-pointer',
         ].join(' ')}
       >
         {/* Subtle right-side atmospheric art slice for signature encounters */}
@@ -195,18 +195,21 @@ export const EncounterCardTile: React.FC<EncounterCardTileProps> = ({
 
         <div className="relative z-10 flex items-center gap-2 shrink-0">
           {isCurrent ? (
-            <span className="px-2.5 py-1 rounded-md bg-[#d4af37]/20 border border-[#d4af37]/60 text-[#f3d678] text-[10px] font-black uppercase tracking-wider">
-              {isBoss ? 'Challenge' : 'Next'}
+            <span className="px-2.5 py-1 rounded-md bg-[#d4af37]/25 border border-[#e7c86e]/75 text-[#fef08a] text-[10px] font-black uppercase tracking-wider shadow-sm">
+              {isBoss ? 'Challenge' : 'Next Up'}
             </span>
           ) : isCompleted ? (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-300/95">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-950/75 border border-emerald-500/40 text-[10.5px] font-bold text-emerald-300">
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
-              <span>Replay</span>
+              <span>Cleared · Replay</span>
             </span>
           ) : isLocked ? (
-            <Lock className="w-4 h-4 text-slate-500" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900/80 border border-slate-700/70 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+              <Lock className="w-3 h-3 text-slate-500" aria-hidden="true" />
+              <span className="hidden sm:inline">Locked</span>
+            </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#e7c86e]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1a150b]/80 border border-[#d4af37]/40 text-xs font-semibold text-[#e7c86e]">
               <span>Play</span>
               <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
             </span>

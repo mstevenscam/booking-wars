@@ -17,6 +17,7 @@ import {
   Compass,
   AlertTriangle,
   Loader2,
+  Lock,
   Trash2,
   X,
 } from 'lucide-react';
@@ -28,12 +29,19 @@ import { verifyArchiveAccessCode } from '../components/ArchivePasswordGate';
 import { cardBridge, CardBridge, BridgeDiagnostics } from '../archive/cardBridge';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
 import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
+import { CARD_SORT_OPTIONS, CardSortOption, sortGameViewCards } from '../archive/cardSorting';
+import {
+  StoryProgressService,
+  resolveGlobalCardAvailability,
+  storyProgressService,
+} from '../story';
 import { normalizeCardRarity, isUniqueCard, isSupervisorCard } from '../archive/cardAccessors';
 import { archiveStorage, ArchiveStorage } from '../archive/storage';
 import { ensureExistingPlaceholderLoreMigrated } from '../archive/defaultLorePhrases';
 import { ArenaPageShell } from '../components/ui/ArenaPageShell';
 import { ArenaPanel } from '../components/ui/ArenaPanel';
 import { ArenaInput } from '../components/ui/ArenaInput';
+import { ArenaSelect } from '../components/ui/ArenaSelect';
 import { ArenaFilterGroup } from '../components/ui/ArenaFilterGroup';
 import { ArenaButton } from '../components/ui/ArenaButton';
 import { ArenaStatusBadge } from '../components/ui/ArenaStatusBadge';
@@ -289,6 +297,7 @@ export function useCardCollection(bridge: CardBridge = cardBridge): UseCardColle
 
 export interface CardCollectionScreenProps {
   bridge?: CardBridge;
+  progressService?: StoryProgressService;
 }
 
 const SOURCE_OPTIONS: ReadonlyArray<{ value: CardSourceFilter; label: string }> = [
@@ -378,7 +387,10 @@ export async function executePasswordProtectedCollectionRemoval({
   };
 }
 
-export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ bridge = cardBridge }) => {
+export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
+  bridge = cardBridge,
+  progressService = storyProgressService,
+}) => {
   const { cards, setCards, isLoading, loadError, diagnostics, controller } = useCardCollection(bridge);
 
   const [selectedDept, setSelectedDept] = useState<Department | 'ALL'>('ALL');
@@ -386,11 +398,23 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
   const [selectedType, setSelectedType] = useState<CardType | 'ALL'>('ALL');
   const [selectedSource, setSelectedSource] = useState<CardSourceFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [inspectedCard, setInspectedCard] = useState<GameViewCard | null>(null);
+  const [sortBy, setSortBy] = useState<CardSortOption>('DEFAULT');
+  const [, setStoryProgressTick] = useState(0);
+  const [inspectedState, setInspectedState] = useState<{
+    card: GameViewCard;
+    isLocked: boolean;
+    lockedHint?: string;
+  } | null>(null);
   const [pendingRemovalCard, setPendingRemovalCard] = useState<GameViewCard | null>(null);
   const [isRemovingCard, setIsRemovingCard] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return progressService.subscribe(() => {
+      setStoryProgressTick((n) => n + 1);
+    });
+  }, [progressService]);
 
   useEffect(() => {
     return () => {
@@ -452,8 +476,8 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
       }
 
       setCards((prev) => prev.filter((c) => c.id !== cardToDelete.id));
-      if (inspectedCard?.id === cardToDelete.id) {
-        setInspectedCard(null);
+      if (inspectedState?.card.id === cardToDelete.id) {
+        setInspectedState(null);
       }
       setPendingRemovalCard(null);
       showToast(`"${cardToDelete.name}" removed from collection. Historical archive scan preserved.`);
@@ -470,7 +494,8 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
     selectedRarity !== 'ALL' ||
     selectedType !== 'ALL' ||
     selectedSource !== 'ALL' ||
-    searchQuery.trim() !== '';
+    searchQuery.trim() !== '' ||
+    sortBy !== 'DEFAULT';
 
   const resetFilters = () => {
     setSelectedDept('ALL');
@@ -478,16 +503,21 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
     setSelectedType('ALL');
     setSelectedSource('ALL');
     setSearchQuery('');
+    setSortBy('DEFAULT');
   };
 
-  const filteredCards = filterCollectionCards(cards, {
-    dept: selectedDept,
-    rarity: selectedRarity,
-    cardType: selectedType,
-    source: selectedSource,
-    searchQuery,
-  });
+  const filteredCards = sortGameViewCards(
+    filterCollectionCards(cards, {
+      dept: selectedDept,
+      rarity: selectedRarity,
+      cardType: selectedType,
+      source: selectedSource,
+      searchQuery,
+    }),
+    sortBy
+  );
 
+  const availability = resolveGlobalCardAvailability({ progressService });
   const stats = calculateCollectionStats(cards);
 
   return (
@@ -600,7 +630,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
               </div>
             </div>
 
-            <div className="text-center px-3">
+            <div className="text-center px-3 border-r" style={{ borderColor: 'var(--bw-divider-subtle)' }}>
               <div
                 className="text-[10px] uppercase font-bold tracking-[0.08em]"
                 style={{ color: 'var(--bw-cobalt-bright)' }}
@@ -614,11 +644,52 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
                 {stats.uncommons}
               </div>
             </div>
+
+            <div className="text-center px-3" data-testid="collection-unlocked-counter">
+              <div
+                className="text-[10px] uppercase font-bold tracking-[0.08em]"
+                style={{
+                  color: availability.isCollectionComplete
+                    ? 'var(--bw-emerald-bright)'
+                    : 'var(--bw-brass-bright)',
+                }}
+              >
+                Unlocked
+              </div>
+              <div
+                className="bw-font-mono text-base font-black"
+                style={{
+                  color: availability.isCollectionComplete
+                    ? 'var(--bw-emerald-bright)'
+                    : 'var(--bw-text-primary)',
+                }}
+              >
+                {availability.unlockedEligibleCount}/{availability.totalEligibleCount}
+              </div>
+            </div>
           </div>
         </ArenaPanel>
       }
     >
       <div className="space-y-6">
+        {availability.mode === 'NO_STORY_CAMPAIGN' && (
+          <ArenaPanel
+            variant="iron"
+            padding="sm"
+            data-testid="collection-story-lock-banner"
+            style={{
+              borderColor: 'var(--bw-border-brass-strong)',
+              backgroundColor: 'rgba(122, 87, 31, 0.16)',
+            }}
+          >
+            <div className="flex items-center gap-2.5 text-xs" style={{ color: 'var(--bw-brass-bright)' }}>
+              <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>
+                Cards unlock progressively through <strong>Story Mode</strong>. Start your Story campaign to receive a randomized 30-card starter roster and unlock the rest of the archive!
+              </span>
+            </div>
+          </ArenaPanel>
+        )}
         {/* Loading Error Notice */}
         {loadError && (
           <ArenaPanel
@@ -664,10 +735,24 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
                 />
               </div>
 
-              <div className="flex items-center justify-between sm:justify-end gap-3">
+              <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2.5">
+                <ArenaSelect
+                  size="sm"
+                  aria-label="Sort collection cards"
+                  data-testid="collection-sort-select"
+                  value={sortBy}
+                  onChange={(val) => setSortBy(val as CardSortOption)}
+                  options={CARD_SORT_OPTIONS}
+                  containerClassName="w-52"
+                />
                 <span
-                  className="bw-font-mono text-xs"
-                  style={{ color: 'var(--bw-text-secondary)' }}
+                  data-testid="collection-showing-count"
+                  className="bw-font-mono text-xs px-2.5 py-1 rounded-md border"
+                  style={{
+                    color: 'var(--bw-text-secondary)',
+                    borderColor: 'var(--bw-border-iron)',
+                    backgroundColor: 'var(--bw-surface-obsidian)',
+                  }}
                 >
                   Showing {filteredCards.length} of {cards.length}
                 </span>
@@ -749,18 +834,56 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-6">
               {filteredCards.map((card) => {
+                const cardKey = card.templateId || card.id;
                 const isImported =
                   !BUILT_IN_CARD_IDS.has(card.templateId) && !BUILT_IN_CARD_IDS.has(card.id);
                 const isPermanentImported =
                   PERMANENT_IMPORTED_CARD_IDS.has(card.templateId) || PERMANENT_IMPORTED_CARD_IDS.has(card.id);
+                const isUnlocked = availability.isCardUnlocked(cardKey);
+                const lockHint = availability.unlockHints[cardKey]?.label || 'Unlock in Story Mode';
                 return (
-                  <div key={card.id} className="flex flex-col items-center">
-                    <CardView
-                      card={card}
-                      size="standard"
-                      onClick={() => setInspectedCard(card)}
-                      onInspect={() => setInspectedCard(card)}
-                    />
+                  <div
+                    key={card.id}
+                    data-card-unlocked={isUnlocked ? 'true' : 'false'}
+                    className="group/tile flex flex-col items-center transition-transform duration-150 motion-reduce:transition-none hover:-translate-y-1"
+                  >
+                    <div
+                      className={`relative rounded-xl ${!isUnlocked ? 'opacity-65 saturate-[0.3] brightness-[0.65]' : ''}`}
+                      data-testid={!isUnlocked ? `collection-locked-card-${cardKey}` : undefined}
+                    >
+                      <CardView
+                        card={card}
+                        size="standard"
+                        onClick={() =>
+                          setInspectedState({
+                            card,
+                            isLocked: !isUnlocked,
+                            lockedHint: lockHint,
+                          })
+                        }
+                        onInspect={() =>
+                          setInspectedState({
+                            card,
+                            isLocked: !isUnlocked,
+                            lockedHint: lockHint,
+                          })
+                        }
+                      />
+                      {!isUnlocked && (
+                        <div
+                          title={lockHint}
+                          className="absolute inset-0 bg-slate-950/75 rounded-xl pointer-events-none flex flex-col items-center justify-center p-3 text-center gap-1.5"
+                        >
+                          <div className="w-8 h-8 rounded-full border border-amber-400/50 bg-slate-900/90 flex items-center justify-center">
+                            <Lock className="w-4 h-4 text-amber-300" aria-hidden="true" />
+                          </div>
+                          <ArenaStatusBadge status="warning">LOCKED</ArenaStatusBadge>
+                          <span className="text-[10px] text-amber-200/90 leading-tight line-clamp-2 max-w-[140px]">
+                            {lockHint}
+                          </span>
+                        </div>
+                      )}
+                    </div>
                     <div className="flex flex-wrap items-center justify-center gap-1.5 mt-2.5">
                       {isImported && (
                         <ArenaStatusBadge status="success" className="px-1.5 py-0 text-[9px]">
@@ -769,11 +892,17 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
                       )}
                       <button
                         type="button"
-                        onClick={() => setInspectedCard(card)}
+                        onClick={() =>
+                          setInspectedState({
+                            card,
+                            isLocked: !isUnlocked,
+                            lockedHint: lockHint,
+                          })
+                        }
                         style={{ color: 'var(--bw-text-secondary)' }}
                         className="text-[11px] font-semibold px-2 py-0.5 rounded transition-colors duration-150 motion-reduce:transition-none hover:text-[var(--bw-brass-bright)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bw-focus-ring)] cursor-pointer"
                       >
-                        Inspect Lore &amp; Stats
+                        {isUnlocked ? 'Inspect Lore & Stats' : 'Inspect Mystery Card'}
                       </button>
                       {isImported && !isPermanentImported && (
                         <button
@@ -805,10 +934,12 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({ brid
 
       {/* Card Inspector Modal */}
       <CardInspectorModal
-        card={inspectedCard}
+        card={inspectedState?.card ?? null}
+        isLocked={inspectedState?.isLocked}
+        lockedHint={inspectedState?.lockedHint}
         bridge={bridge}
         isChildModalOpen={Boolean(pendingRemovalCard)}
-        onClose={() => setInspectedCard(null)}
+        onClose={() => setInspectedState(null)}
         onDeleteCard={handleDeleteCard}
         onUpdateCard={(updatedCard) => {
           setCards((prev) =>

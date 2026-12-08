@@ -71,6 +71,11 @@ import { defaultMockController } from '../mock_controller';
 import { executeAIOpponentTurn, getNextAIAction, AITurnResult, AIActionStep, resolvePendingDecisionIfNeeded } from './aiOpponent';
 import { aiDeckBuilder, AIDeckDiagnostics } from './aiDeckBuilder';
 import { BUILT_IN_CARD_IDS } from './cardCompatibilityValidator';
+import {
+  resolveGlobalCardAvailability,
+  validateDeckAgainstGlobalAvailability,
+} from '../story/storyCardAvailability';
+import type { StoryProgressService } from '../story/storyProgressService';
 
 export type { AITurnResult, AIActionStep, AIDeckDiagnostics };
 
@@ -2325,6 +2330,8 @@ export interface AppLaunchMatchOptions {
   p2DeckOrId?: SavedDeck | string;
   matchId?: string;
   deckService?: SavedDeckService;
+  progressService?: Pick<StoryProgressService, 'getCampaignProgress'>;
+  skipGlobalUnlockCheck?: boolean;
   controller?: LiveGameController;
   difficulty?: AIDifficulty;
   battlefield?: BattlefieldSelection;
@@ -2349,6 +2356,8 @@ export async function executeAppLaunchMatch({
   p2DeckOrId,
   matchId,
   deckService = savedDeckService,
+  progressService,
+  skipGlobalUnlockCheck = false,
   controller = liveGameController,
   difficulty = 'TECHNOLOGIST',
   battlefield = 'RANDOM',
@@ -2375,6 +2384,21 @@ export async function executeAppLaunchMatch({
         errors: ['Please select or assemble an operational roster in the Deck Builder before deploying to the battlefield.'],
       });
       return { executed: true, success: false, error: 'No Active Roster Found' };
+    }
+
+    if (!skipGlobalUnlockCheck) {
+      const availability = resolveGlobalCardAvailability({ progressService });
+      const unlockCheck = validateDeckAgainstGlobalAvailability(deck.cards, availability);
+      if (!unlockCheck.valid) {
+        onError?.({
+          title: 'Locked Cards in Roster',
+          errors: [
+            `This roster contains ${unlockCheck.lockedCardIds.length} card(s) that are not yet unlocked in Story Mode. Progress through Story Mode or select your unlocked Story roster before deploying.`,
+            ...unlockCheck.errors.slice(0, 4),
+          ],
+        });
+        return { executed: true, success: false, error: 'Roster contains locked Story Mode cards.' };
+      }
     }
 
     let p2Deck: SavedDeck | undefined = undefined;

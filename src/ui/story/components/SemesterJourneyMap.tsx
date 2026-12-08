@@ -145,7 +145,7 @@ export const SemesterJourneyMap: React.FC<SemesterJourneyMapProps> = ({
             >
               <span
                 className={[
-                  'w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-black shadow-[0_4px_14px_rgba(0,0,0,0.85)] transition-colors',
+                  'w-8 h-8 rounded-full border-2 flex items-center justify-center text-xs font-black shadow-[0_4px_14px_rgba(0,0,0,0.85)] transition-transform duration-150 motion-reduce:transition-none group-hover:scale-110',
                   isSelected ? 'ring-2 ring-white/80 ring-offset-1 ring-offset-[#080c14]' : '',
                   isCurrent
                     ? 'bg-[#e5c158] border-[#fef08a] text-[#171003] story-next-beacon'

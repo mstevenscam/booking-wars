@@ -83,7 +83,7 @@ describe('Story Mode Stage 4B-2 — Story Deck Builder, Victory Rewards & Campai
     assert.ok(storyMarkup.includes('story-locked-card-bw-s1-009'));
     assert.equal(storyMarkup.includes('story-locked-card-bw-s1-006'), false);
 
-    // Normal non-Story Deck Builder renders Saved Rosters and zero Story lock overlays
+    // Normal Deck Builder renders Saved Rosters and enforces global Story lock availability (no Story banner)
     const normalMarkup = ReactDOMServer.renderToStaticMarkup(
       React.createElement(DeckBuilderScreen, {
         bridge: cardBridge,
@@ -92,7 +92,7 @@ describe('Story Mode Stage 4B-2 — Story Deck Builder, Victory Rewards & Campai
     );
     assert.ok(normalMarkup.includes('Saved Rosters'));
     assert.equal(normalMarkup.includes('story-deck-builder-banner'), false);
-    assert.equal(normalMarkup.includes('story-locked-card-bw-s1-009'), false);
+    assert.ok(normalMarkup.includes('story-locked-card-bw-s1-009'));
   });
 
   test('2. Story custom deck saves/reloads exclusively in Story progress; global saved decks stay immutable; starter fallback preserved', async () => {

@@ -13,6 +13,8 @@ export * from './storyAssetResolver';
 export * from './storyUx2Assets';
 export * from './campaignRegistry';
 export * from './storyProgression';
+export * from './storyRandomProgression';
+export * from './storyCardAvailability';
 export * from './storyDeckResolver';
 export * from './storyMatchLauncher';
 export * from './storySessionOrchestrator';
