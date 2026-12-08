@@ -298,7 +298,13 @@ describe('Stage B — Permanent Imported Card Content Pack', () => {
 
       const matches = imported.filter((c) => c.id === permanentSample.playableCardId);
       assert.equal(matches.length, 1);
-      assert.equal(matches[0].name, permanentSample.displayName);
+      assert.equal(matches[0].name, 'OVERRIDDEN DUPLICATE NAME');
+
+      const lookedUp = await bridge.getCardByTemplateOrPlayableId(permanentSample.playableCardId, {
+        loadArtwork: false,
+      });
+      assert.ok(lookedUp);
+      assert.equal(lookedUp.name, 'OVERRIDDEN DUPLICATE NAME');
 
       const customResult = imported.find((c) => c.id === 'play-custom-extra-001');
       assert.ok(customResult);

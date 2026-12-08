@@ -56,12 +56,14 @@ import {
 export interface GuidedTutorialOverlayProps {
   isOpen: boolean;
   onClose: () => void;
+  onComplete?: () => void;
   initialStepIndex?: number;
 }
 
 export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
   isOpen,
   onClose,
+  onComplete,
   initialStepIndex = 0,
 }) => {
   const [stepIndex, setStepIndex] = useState<number>(() =>
@@ -78,6 +80,8 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
     narrationRef.current = new TutorialNarrationController();
   }
   const skipAutoPlayRef = useRef<boolean>(false);
+  const skippedTutorialRef = useRef<boolean>(false);
+  const completionNotifiedRef = useRef<boolean>(false);
   const [narrationSnap, setNarrationSnap] = useState<NarrationSnapshot>(() =>
     narrationRef.current!.getSnapshot()
   );
@@ -108,11 +112,15 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
   useEffect(() => {
     if (!isOpen) {
       skipAutoPlayRef.current = false;
+      skippedTutorialRef.current = false;
+      completionNotifiedRef.current = false;
       setNarrationPhase('intro');
       narrationRef.current?.stop();
       return;
     }
     skipAutoPlayRef.current = false;
+    skippedTutorialRef.current = false;
+    completionNotifiedRef.current = false;
     setStepIndex(Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, initialStepIndex)));
     setSandbox(createInitialTutorialSandboxState());
     setStepActionDone({});
@@ -191,8 +199,16 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
     }
   };
 
+  const markTutorialCompleted = () => {
+    if (skippedTutorialRef.current || completionNotifiedRef.current) return;
+    completionNotifiedRef.current = true;
+    onComplete?.();
+  };
+
   const handleRestart = () => {
     skipAutoPlayRef.current = false;
+    skippedTutorialRef.current = false;
+    completionNotifiedRef.current = false;
     setSandbox(createInitialTutorialSandboxState());
     setStepActionDone({});
     setNarrationPhase('intro');
@@ -205,6 +221,7 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
 
   const handleSkip = () => {
     skipAutoPlayRef.current = true;
+    skippedTutorialRef.current = true;
     narrationRef.current?.stop();
     setStepIndex(TUTORIAL_STEPS.length - 1);
   };
@@ -216,7 +233,11 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
 
   const handleNext = () => {
     if (stepIndex >= TUTORIAL_STEPS.length - 1) return;
-    setStepIndex((prev) => Math.min(TUTORIAL_STEPS.length - 1, prev + 1));
+    const nextIndex = Math.min(TUTORIAL_STEPS.length - 1, stepIndex + 1);
+    setStepIndex(nextIndex);
+    if (nextIndex === TUTORIAL_STEPS.length - 1) {
+      markTutorialCompleted();
+    }
   };
 
   // Production BattlefieldScreen isolated sandbox callbacks
@@ -313,12 +334,6 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
           <ArenaStatusBadge status="active" showDot>
             Practice Sandbox
           </ArenaStatusBadge>
-          <span
-            data-testid="tutorial-step-counter"
-            className="bw-font-mono text-xs font-bold text-amber-300"
-          >
-            Step {currentStep.stepNumber} of {currentStep.totalSteps}
-          </span>
           <span
             data-testid="tutorial-narration-status"
             className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300"
@@ -482,10 +497,6 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
                 </span>
               )}
             </div>
-
-            <p className="text-xs text-slate-200 leading-relaxed">
-              {currentStep.summary}
-            </p>
 
             <div className="flex flex-wrap items-center gap-2 text-[11px]">
               <span
@@ -655,7 +666,10 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
               <ArenaButton
                 variant="primary"
                 size="sm"
-                onClick={handleCloseTutorial}
+                onClick={() => {
+                  markTutorialCompleted();
+                  handleCloseTutorial();
+                }}
                 rightIcon={<CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />}
                 data-testid="tutorial-btn-finish"
               >
@@ -755,7 +769,10 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
                 <ArenaButton
                   variant="primary"
                   size="md"
-                  onClick={handleCloseTutorial}
+                  onClick={() => {
+                    markTutorialCompleted();
+                    handleCloseTutorial();
+                  }}
                   rightIcon={<ArrowRight className="w-4 h-4" aria-hidden="true" />}
                   data-testid="tutorial-completion-close"
                 >

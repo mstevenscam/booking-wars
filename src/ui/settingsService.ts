@@ -28,6 +28,7 @@ export interface BookingWarsSettings {
   foilShimmer: 'subtle' | 'vibrant' | 'off';
   storyVoiceVolume?: number;
   storyCaptions?: boolean;
+  hasCompletedHowToPlay?: boolean;
 }
 
 export const DEFAULT_SETTINGS: BookingWarsSettings = {
@@ -42,6 +43,7 @@ export const DEFAULT_SETTINGS: BookingWarsSettings = {
   foilShimmer: 'vibrant',
   storyVoiceVolume: 0.9,
   storyCaptions: true,
+  hasCompletedHowToPlay: false,
 };
 
 /**
@@ -101,6 +103,10 @@ class SettingsService {
               sfxVolume: clampUnitVolume(parsed.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
               storyVoiceVolume: clampUnitVolume(parsed.storyVoiceVolume, 0.9),
               storyCaptions: typeof parsed.storyCaptions === 'boolean' ? parsed.storyCaptions : true,
+              hasCompletedHowToPlay:
+                typeof parsed.hasCompletedHowToPlay === 'boolean'
+                  ? parsed.hasCompletedHowToPlay
+                  : DEFAULT_SETTINGS.hasCompletedHowToPlay,
             };
           }
         }
@@ -135,6 +141,10 @@ class SettingsService {
     merged.sfxVolume = clampUnitVolume(merged.sfxVolume, this.settings.sfxVolume);
     merged.storyVoiceVolume = clampUnitVolume(merged.storyVoiceVolume, 0.9);
     merged.storyCaptions = typeof merged.storyCaptions === 'boolean' ? merged.storyCaptions : true;
+    merged.hasCompletedHowToPlay =
+      typeof merged.hasCompletedHowToPlay === 'boolean'
+        ? merged.hasCompletedHowToPlay
+        : Boolean(this.settings.hasCompletedHowToPlay);
     this.settings = merged;
     this.saveToStorage();
     this.notify();

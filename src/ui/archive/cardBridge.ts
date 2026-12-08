@@ -307,25 +307,7 @@ export class CardBridge {
     const validCards: GameViewCard[] = [];
     const seenIds = new Set<string>();
 
-    // 1. Permanent built-in imported content pack (takes precedence, zero IndexedDB requirement)
-    if (this.includePermanentImportedPack) {
-      for (const playable of PERMANENT_IMPORTED_CARDS) {
-        if (playable.isActive === false) {
-          continue;
-        }
-        const report = this.validator.validate(playable, {
-          reservedIds: BUILT_IN_CARD_IDS,
-          existingPlayableIds: seenIds,
-        });
-        if (report.isPlayable && report.category === 'VALID_PLAYABLE') {
-          seenIds.add(playable.playableCardId);
-          const viewCard = await this.convertPlayableToGameViewCard(playable, options);
-          validCards.push(viewCard);
-        }
-      }
-    }
-
-    // 2. Additional user-imported cards from IndexedDB (without duplicating permanent IDs)
+    // 1. User-imported / edited playable definitions from IndexedDB take precedence
     let playables: PlayableCardDefinition[] = [];
     if (this.includePermanentImportedPack) {
       try {
@@ -350,6 +332,24 @@ export class CardBridge {
         seenIds.add(playable.playableCardId);
         const viewCard = await this.convertPlayableToGameViewCard(playable, options);
         validCards.push(viewCard);
+      }
+    }
+
+    // 2. Permanent built-in imported content pack fills in any unedited cards
+    if (this.includePermanentImportedPack) {
+      for (const playable of PERMANENT_IMPORTED_CARDS) {
+        if (playable.isActive === false || seenIds.has(playable.playableCardId)) {
+          continue;
+        }
+        const report = this.validator.validate(playable, {
+          reservedIds: BUILT_IN_CARD_IDS,
+          existingPlayableIds: seenIds,
+        });
+        if (report.isPlayable && report.category === 'VALID_PLAYABLE') {
+          seenIds.add(playable.playableCardId);
+          const viewCard = await this.convertPlayableToGameViewCard(playable, options);
+          validCards.push(viewCard);
+        }
       }
     }
 
@@ -408,18 +408,7 @@ export class CardBridge {
     const builtIn = this.getBuiltInCard(id);
     if (builtIn) return builtIn;
 
-    // 2. Permanent built-in imported pack search
-    if (this.includePermanentImportedPack) {
-      const permanent = this.getPermanentImportedPlayableDefinition(id);
-      if (permanent && permanent.isActive !== false) {
-        const permReport = this.validator.validate(permanent);
-        if (permReport.isPlayable && permReport.category === 'VALID_PLAYABLE') {
-          return this.convertPlayableToGameViewCard(permanent, options);
-        }
-      }
-    }
-
-    // 3. Additional imported search in IndexedDB
+    // 2. User-imported / edited playable in IndexedDB (takes precedence over permanent pack defaults)
     let playable: PlayableCardDefinition | null = null;
     if (this.includePermanentImportedPack) {
       try {
@@ -430,14 +419,25 @@ export class CardBridge {
     } else {
       playable = await this.storage.getPlayableCard(id);
     }
-    if (!playable) return null;
-
-    const report = this.validator.validate(playable);
-    if (!report.isPlayable || report.category !== 'VALID_PLAYABLE') {
-      return null;
+    if (playable && playable.isActive !== false) {
+      const report = this.validator.validate(playable);
+      if (report.isPlayable && report.category === 'VALID_PLAYABLE') {
+        return this.convertPlayableToGameViewCard(playable, options);
+      }
     }
 
-    return this.convertPlayableToGameViewCard(playable, options);
+    // 3. Permanent built-in imported pack fallback
+    if (this.includePermanentImportedPack) {
+      const permanent = this.getPermanentImportedPlayableDefinition(id);
+      if (permanent && permanent.isActive !== false) {
+        const permReport = this.validator.validate(permanent);
+        if (permReport.isPlayable && permReport.category === 'VALID_PLAYABLE') {
+          return this.convertPlayableToGameViewCard(permanent, options);
+        }
+      }
+    }
+
+    return null;
   }
 
   // ============================================================================

@@ -12,7 +12,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Snowflake, Sparkles, X } from 'lucide-react';
 import { GameViewCard } from '../types';
-import { SecretCardId, isSecretCardId } from '../secretCards';
+import { SECRET_CARD_ID, SecretCardId, isSecretCardId } from '../secretCards';
 import { resolveCardArtwork } from '../archive/cardArtworkRegistry';
 import {
   SecretRevealAudioController,
@@ -131,7 +131,13 @@ export const SecretCardRevealModal: React.FC<SecretCardRevealModalProps> = ({
         {/* Subtle icy chrome badge */}
         <div className="relative z-10 inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-sky-200/45 bg-sky-950/60 text-sky-100 text-[10px] font-black uppercase tracking-[0.2em]">
           <Snowflake className="w-3.5 h-3.5 text-sky-300" aria-hidden="true" />
-          <span>{isRevealed ? 'Card Discovered' : 'Archive Resonance'}</span>
+          <span>
+            {isRevealed
+              ? cardId === SECRET_CARD_ID.JEFF_WINCH
+                ? 'Story Campaign Reward'
+                : 'Card Discovered'
+              : 'Archive Resonance'}
+          </span>
         </div>
 
         {/* Centerpiece: Concealed Face-Down -> Revealed Card Front */}
@@ -178,29 +184,51 @@ export const SecretCardRevealModal: React.FC<SecretCardRevealModalProps> = ({
                   {card.name}
                 </h2>
 
-                <div
-                  data-testid="secret-reveal-stats"
-                  className="grid grid-cols-3 gap-2 rounded-xl border border-sky-200/30 bg-slate-950/75 px-3 py-2 text-xs font-mono"
-                >
-                  <div>
-                    <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
-                      Shift Length
-                    </span>
-                    <span className="text-base font-black text-sky-100">{card.shiftCost}</span>
+                {card.cardType === 'CHARACTER' ? (
+                  <div
+                    data-testid="secret-reveal-stats"
+                    className="grid grid-cols-3 gap-2 rounded-xl border border-sky-200/30 bg-slate-950/75 px-3 py-2 text-xs font-mono"
+                  >
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
+                        Shift Length
+                      </span>
+                      <span className="text-base font-black text-sky-100">{card.shiftCost}</span>
+                    </div>
+                    <div className="border-x border-sky-200/20">
+                      <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
+                        Attack
+                      </span>
+                      <span className="text-base font-black text-amber-200">{card.attack}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
+                        Health
+                      </span>
+                      <span className="text-base font-black text-emerald-200">{card.health}</span>
+                    </div>
                   </div>
-                  <div className="border-x border-sky-200/20">
-                    <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
-                      Attack
-                    </span>
-                    <span className="text-base font-black text-amber-200">{card.attack}</span>
+                ) : (
+                  <div
+                    data-testid="secret-reveal-stats"
+                    className="grid grid-cols-2 gap-2 rounded-xl border border-sky-200/30 bg-slate-950/75 px-3 py-2 text-xs font-mono"
+                  >
+                    <div className="border-r border-sky-200/20">
+                      <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
+                        Card Type
+                      </span>
+                      <span className="text-base font-black text-amber-200 capitalize">
+                        {card.cardType === 'INCIDENT' ? 'Spell' : card.cardType.toLowerCase()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
+                        Shift Cost
+                      </span>
+                      <span className="text-base font-black text-sky-100">{card.shiftCost}</span>
+                    </div>
                   </div>
-                  <div>
-                    <span className="block text-[10px] uppercase tracking-wider text-sky-200/75">
-                      Health
-                    </span>
-                    <span className="text-base font-black text-emerald-200">{card.health}</span>
-                  </div>
-                </div>
+                )}
 
                 {card.abilityName && (
                   <div

@@ -25,7 +25,9 @@ import { VisualScreenType, AIDifficulty, BattlefieldSelection, GameViewCard } fr
 import { savedDeckService, SavedDeck, createDefaultStarterDeck } from '../archive/savedDeckService';
 import { buildRandomLegalPlayerDeck } from '../archive/aiDeckBuilder';
 import { cardBridge } from '../archive/cardBridge';
-import { secretCardUnlockService } from '../secretCardUnlockService';
+import { SECRET_CARD_ID } from '../secretCards';
+import { emitSecretCardReveal, secretCardUnlockService } from '../secretCardUnlockService';
+import { settingsService } from '../settingsService';
 import { BookingArenaBackdrop, ARENA_LOGO_URL } from '../components/arena/BookingArenaBackdrop';
 import { getBattlefield2DBackground } from '../components/battlefields/battlefieldBackgroundRegistry';
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
@@ -322,6 +324,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const [isLaunchModalOpen, setIsLaunchModalOpen] = useState<boolean>(initialLaunchModalOpen);
   const [isHowToPlayOpen, setIsHowToPlayOpen] = useState<boolean>(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState<boolean>(false);
+  const [hasCompletedHowToPlay, setHasCompletedHowToPlay] = useState<boolean>(() =>
+    Boolean(settingsService.getSettings().hasCompletedHowToPlay)
+  );
+  const [isBrokenHmiUnlocked, setIsBrokenHmiUnlocked] = useState<boolean>(() =>
+    secretCardUnlockService.isUnlocked(SECRET_CARD_ID.BROKEN_HMI)
+  );
   const [selectedDifficulty, setSelectedDifficulty] = useState<AIDifficulty>(currentDifficulty || 'TECHNOLOGIST');
   const [selectedBattlefield, setSelectedBattlefield] = useState<BattlefieldSelection>(currentBattlefield || 'RANDOM');
   const [decks, setDecks] = useState<SavedDeck[]>([]);
@@ -335,6 +343,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const [, setStoryProgressTick] = useState(0);
 
   useEffect(() => {
+    return settingsService.subscribe((next) => {
+      setHasCompletedHowToPlay(Boolean(next.hasCompletedHowToPlay));
+    });
+  }, []);
+
+  useEffect(() => {
     return progressService.subscribe(() => {
       setStoryProgressTick((n) => n + 1);
     });
@@ -342,6 +356,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
 
   useEffect(() => {
     return secretCardUnlockService.subscribe(() => {
+      setIsBrokenHmiUnlocked(secretCardUnlockService.isUnlocked(SECRET_CARD_ID.BROKEN_HMI));
       setCatalogCards([
         ...cardBridge.getStaticPlayableCatalogSync(),
         ...cardBridge.getUnlockedSecretCards(),
@@ -483,6 +498,16 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   const selectedBattlefieldObj =
     BATTLEFIELD_OPTIONS.find((b) => b.id === selectedBattlefield) ?? BATTLEFIELD_OPTIONS[0];
 
+  const handleHmiLightClick = () => {
+    if (secretCardUnlockService.isUnlocked(SECRET_CARD_ID.BROKEN_HMI)) {
+      return;
+    }
+    const res = secretCardUnlockService.unlockSecretCard(SECRET_CARD_ID.BROKEN_HMI);
+    if (res.newlyUnlocked) {
+      emitSecretCardReveal(SECRET_CARD_ID.BROKEN_HMI);
+    }
+  };
+
   return (
     <div
       data-title-heraldry="BOOKING WARS · OFFICIAL DIGITAL COLLECTIBLE CARD GAME"
@@ -494,18 +519,23 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
     >
       {/* Grand Booking Arena 2D Layered Backdrop (aspect-locked 1376:768 + diagonal feathered lighting) */}
       <div className="absolute inset-0 z-0 pointer-events-none">
-        <BookingArenaBackdrop showLogo={false} />
+        <BookingArenaBackdrop
+          showLogo={false}
+          isHmiLightFlickering={!isBrokenHmiUnlocked}
+          onClickHmiLight={isBrokenHmiUnlocked ? undefined : handleHmiLightClick}
+        />
       </div>
 
       {/* Unified Centred Logo + Arena Command Station (above lighting) */}
-      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-4 py-3">
-        <ArenaCommandMenu
+      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-4 py-3 pointer-events-none">
+        <div className="pointer-events-auto w-fit max-w-full flex justify-center">
+          <ArenaCommandMenu
           logoUrl={resolvePublicAssetUrl(ARENA_LOGO_URL)}
           onPlay={() => setIsLaunchModalOpen(true)}
           onOpenStoryMode={onOpenStoryMode ?? (() => onNavigate('STORY_MODE'))}
           onOpenDeckBuilder={() => onNavigate('DECK_BUILDER')}
           onOpenCollection={() => onNavigate('COLLECTION')}
-          onOpenHowToPlay={() => setIsHowToPlayOpen(true)}
+          onOpenHowToPlay={() => setIsTutorialOpen(true)}
           onOpenSettings={() => onNavigate('SETTINGS')}
           onResumeMatch={() => onNavigate('BATTLEFIELD')}
           onQuickStartMatch={() => {
@@ -524,7 +554,9 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
             }
           }}
           isMatchActive={isMatchActive}
+          hasCompletedHowToPlay={hasCompletedHowToPlay}
         />
+        </div>
       </div>
 
       {/* Player-Facing Quick Rules Modal (DS-1 ArenaModal with focus trap) */}
@@ -541,6 +573,10 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       <GuidedTutorialOverlay
         isOpen={isTutorialOpen}
         onClose={() => setIsTutorialOpen(false)}
+        onComplete={() => {
+          settingsService.updateSettings({ hasCompletedHowToPlay: true });
+          setHasCompletedHowToPlay(true);
+        }}
       />
 
       {/* ========================================================================= */}

@@ -21,6 +21,12 @@ import {
 import { SavedDeck, SavedDeckService, savedDeckService } from '../archive/savedDeckService';
 import { cardBridge } from '../archive/cardBridge';
 import { OFFICIAL_SET_1_CARDS } from '../officialSet1';
+import { SECRET_CARD_ID, SecretCardId } from '../secretCards';
+import {
+  SecretCardUnlockService,
+  emitSecretCardReveal,
+  secretCardUnlockService,
+} from '../secretCardUnlockService';
 import { VisualGameState } from '../types';
 import { CampaignRegistry, campaignRegistry } from './campaignRegistry';
 import { StoryPlayerDeckSource } from './storyDeckResolver';
@@ -227,6 +233,8 @@ export interface ProcessStoryMatchOutcomeParams {
   recordedMatchIds: Set<string>;
   registry?: Pick<CampaignRegistry, 'getById'>;
   progressService?: StoryProgressService;
+  secretUnlockService?: Pick<SecretCardUnlockService, 'unlockSecretCard'>;
+  onSecretCardReveal?: (cardId: SecretCardId) => void;
   nowFn?: () => string;
 }
 
@@ -245,6 +253,8 @@ export function processStoryMatchOutcome(
     recordedMatchIds,
     registry = campaignRegistry,
     progressService = storyProgressService,
+    secretUnlockService: secretUnlockSvc = secretCardUnlockService,
+    onSecretCardReveal = emitSecretCardReveal,
     nowFn = () => new Date().toISOString(),
   } = params;
 
@@ -336,6 +346,13 @@ export function processStoryMatchOutcome(
     const isFirstTimeCampaignClear = Boolean(
       outcome.completesCampaign && !prevEval.isCampaignCompleted
     );
+
+    if (saveResult.success && isFirstTimeCampaignClear) {
+      const secretRes = secretUnlockSvc.unlockSecretCard(SECRET_CARD_ID.JEFF_WINCH);
+      if (secretRes.newlyUnlocked) {
+        onSecretCardReveal(SECRET_CARD_ID.JEFF_WINCH);
+      }
+    }
 
     return {
       processed: true,

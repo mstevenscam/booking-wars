@@ -53,6 +53,10 @@ export interface BookingArenaBackdropProps {
   backgroundUrl?: string;
   /** Optional override for transparent central logo asset URL. */
   logoUrl?: string;
+  /** Optional handler invoked when clicking the flickering studio HMI light fixture. */
+  onClickHmiLight?: () => void;
+  /** Whether the studio HMI light fixture should actively flicker (stops once Broken HMI is unlocked). */
+  isHmiLightFlickering?: boolean;
   className?: string;
 }
 
@@ -72,6 +76,8 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
   showLogo = true,
   backgroundUrl = ARENA_BACKGROUND_URL,
   logoUrl = ARENA_LOGO_URL,
+  onClickHmiLight,
+  isHmiLightFlickering = true,
   className = '',
 }) => {
   const [isTabHidden, setIsTabHidden] = useState(false);
@@ -119,7 +125,7 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
     <div
       data-testid="booking-arena-backdrop"
       data-motion-paused={!motionActive || undefined}
-      aria-hidden="true"
+      aria-hidden={onClickHmiLight ? undefined : 'true'}
       style={{ containerType: 'size' }}
       className={[
         'arena-menu-backdrop-fallback relative w-full h-full overflow-hidden select-none pointer-events-none',
@@ -222,7 +228,8 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
         {DUST_MOTES.map((mote, index) => (
           <span
             key={index}
-            className="arena-menu-dust-mote absolute rounded-full"
+            aria-hidden="true"
+            className="arena-menu-dust-mote absolute rounded-full pointer-events-none"
             style={{
               left: mote.left,
               top: mote.top,
@@ -236,6 +243,61 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
             }}
           />
         ))}
+
+        {/* Studio Fresnel HMI Light — localized malfunctioning ballast flicker on left pillar fixture (stops once found) */}
+        {isHmiLightFlickering && (
+          <div
+            aria-hidden="true"
+            data-testid="home-hmi-flicker-layer"
+            className="bw-hmi-flicker-glow absolute pointer-events-none"
+            style={{
+              left: '28.5%',
+              top: '52.2%',
+              width: '9.2%',
+              height: '13.5%',
+              ...playStateStyle,
+            }}
+          >
+            {/* Soft localized daylight-balanced HMI beam spill */}
+            <span
+              className="absolute inset-0 rounded-full"
+              style={{
+                background:
+                  'radial-gradient(ellipse 52% 54% at 41% 45%, rgba(214, 240, 255, 0.42) 0%, rgba(165, 218, 252, 0.18) 38%, rgba(147, 197, 253, 0.04) 68%, rgba(147, 197, 253, 0) 100%)',
+              }}
+            />
+            {/* Focused Fresnel lens core aligned to the lamp face (32.27%, 58.20%) */}
+            <span
+              className="absolute rounded-full"
+              style={{
+                left: '33%',
+                top: '34%',
+                width: '17%',
+                height: '21%',
+                background:
+                  'radial-gradient(circle at 48% 48%, rgba(255, 255, 255, 0.96) 0%, rgba(224, 244, 255, 0.84) 44%, rgba(186, 230, 253, 0.22) 78%, rgba(186, 230, 253, 0) 100%)',
+                boxShadow: '0 0 12px rgba(214, 240, 255, 0.85), 0 0 24px rgba(147, 197, 253, 0.45)',
+              }}
+            />
+          </div>
+        )}
+
+        {/* Tight clickable hitbox aligned solely over the studio Fresnel HMI fixture head */}
+        {isHmiLightFlickering && onClickHmiLight && (
+          <button
+            type="button"
+            data-testid="home-flickering-hmi-light"
+            aria-label="Studio light fixture"
+            onClick={onClickHmiLight}
+            className="bw-hmi-hitbox absolute z-20 rounded-full cursor-pointer pointer-events-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-200/70"
+            style={{
+              left: '30.5%',
+              top: '55.0%',
+              width: '3.8%',
+              height: '6.5%',
+            }}
+          />
+        )}
 
         {/* LAYER 3: Central BOOKING WARS Logo Layer (above all background lighting) */}
         <div

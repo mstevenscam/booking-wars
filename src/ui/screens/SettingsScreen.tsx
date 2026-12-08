@@ -19,6 +19,7 @@ import {
   FileText,
   Undo2,
   Sparkles,
+  ChevronDown,
 } from 'lucide-react';
 import { settingsService, BookingWarsSettings } from '../settingsService';
 import { COMBAT_SPEED_META, getCombatSpeedMeta } from '../animation/combatTiming';
@@ -41,6 +42,7 @@ interface SettingsScreenProps {
   onResetDemo: () => void;
   onLoadDemoBattlefield?: () => void;
   onReplayOpeningTitle?: () => void;
+  initialAdvancedOpen?: boolean;
 }
 
 const COMBAT_SPEED_OPTIONS = COMBAT_SPEED_META.map((item) => ({
@@ -58,8 +60,10 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   onResetDemo,
   onLoadDemoBattlefield,
   onReplayOpeningTitle,
+  initialAdvancedOpen = false,
 }) => {
   const [settings, setSettings] = useState<BookingWarsSettings>(settingsService.getSettings());
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState<boolean>(initialAdvancedOpen);
   const [showSavedFeedback, setShowSavedFeedback] = useState(false);
   const [autoplayBlocked, setAutoplayBlocked] = useState<boolean>(() => audioManager.isAutoplayBlocked());
   const [loreUndoSnapshot, setLoreUndoSnapshot] = useState<CardBackLoreUndoSnapshot | null>(() =>
@@ -486,23 +490,46 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
           />
         </ArenaPanel>
 
-        {/* SECTION 4: Advanced / Development */}
-        <ArenaPanel
-          variant="iron"
-          padding="lg"
-          title={
-            <span className="inline-flex items-center gap-2">
-              <Sliders
-                className="w-4 h-4 shrink-0"
-                style={{ color: 'var(--bw-text-muted)' }}
+        {/* SECTION 4: Advanced / Development (collapsed behind dropdown by default) */}
+        <ArenaPanel variant="iron" padding="lg">
+          <button
+            type="button"
+            id="settings-advanced-toggle"
+            data-testid="settings-advanced-toggle"
+            aria-expanded={isAdvancedOpen}
+            aria-controls="settings-advanced-panel"
+            onClick={() => setIsAdvancedOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-3 text-left cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+          >
+            <div className="min-w-0">
+              <div className="inline-flex items-center gap-2 bw-font-display text-sm sm:text-base font-bold tracking-[0.06em] uppercase" style={{ color: 'var(--bw-text-primary)' }}>
+                <Sliders
+                  className="w-4 h-4 shrink-0"
+                  style={{ color: 'var(--bw-text-muted)' }}
+                  aria-hidden="true"
+                />
+                <span>Advanced / Development</span>
+              </div>
+              <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--bw-text-secondary)' }}>
+                Diagnostic scenarios and demonstration battlefield controls.
+              </p>
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 px-2.5 py-1 rounded-md border border-slate-700/80 bg-slate-900/70 text-slate-300">
+              <span>{isAdvancedOpen ? 'Hide' : 'Show'}</span>
+              <ChevronDown
+                className={`w-4 h-4 transition-transform duration-150 ${isAdvancedOpen ? 'rotate-180' : ''}`}
                 aria-hidden="true"
               />
-              <span>Advanced / Development</span>
             </span>
-          }
-          description="Diagnostic scenarios and demonstration battlefield controls."
-        >
-          <div className="space-y-4">
+          </button>
+
+          <div
+            id="settings-advanced-panel"
+            data-testid="settings-advanced-panel"
+            hidden={!isAdvancedOpen}
+            className={isAdvancedOpen ? 'pt-4 mt-4 border-t space-y-4' : 'hidden'}
+            style={{ borderColor: 'var(--bw-divider-subtle)' }}
+          >
             {onLoadDemoBattlefield && (
               <div
                 className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b"

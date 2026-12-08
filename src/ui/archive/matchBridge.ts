@@ -235,7 +235,7 @@ export async function validateRosterForMatch(
   const resolvedDefs: CardDefinition[] = [];
 
   // Pre-load all available imported playables to resolve physical assets
-  // Permanent built-in imported cards take precedence; additional IndexedDB imports merge cleanly
+  // Permanent built-in imported cards provide defaults; valid IndexedDB edits take precedence
   const playableMap = new Map<string, PlayableCardDefinition>();
   if (bridge.includesPermanentImportedPack()) {
     for (const p of bridge.getPermanentImportedPlayableDefinitions()) {
@@ -253,7 +253,7 @@ export async function validateRosterForMatch(
     allPlayables = await storage.getAllPlayableCards();
   }
   for (const p of allPlayables) {
-    if (!playableMap.has(p.playableCardId)) {
+    if (p && p.isActive !== false) {
       playableMap.set(p.playableCardId, p);
     }
   }

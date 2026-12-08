@@ -12,6 +12,8 @@ export const SECRET_CARD_ID = {
   SECONDHAND_SPAGHETTI: 'bw-secret-lil-blizz-secondhand-spaghetti',
   PISSED_OFF: 'bw-secret-lil-blizz-pissed-off',
   SUMMER: 'bw-secret-lil-blizz-summer',
+  BROKEN_HMI: 'bw-secret-broken-hmi',
+  JEFF_WINCH: 'bw-secret-jeff-winch',
 } as const;
 
 export type SecretCardId = (typeof SECRET_CARD_ID)[keyof typeof SECRET_CARD_ID];
@@ -22,9 +24,11 @@ export const SECRET_CARD_ARTWORK_PATHS: Record<SecretCardId, string> = {
   [SECRET_CARD_ID.SECONDHAND_SPAGHETTI]: '/assets/cards/secret/lil-blizz-secondhand-spaghetti.jpg',
   [SECRET_CARD_ID.PISSED_OFF]: '/assets/cards/secret/lil-blizz-pissed-off.jpg',
   [SECRET_CARD_ID.SUMMER]: '/assets/cards/secret/lil-blizz-summer.jpg',
+  [SECRET_CARD_ID.BROKEN_HMI]: '/assets/cards/secret/broken-hmi.jpg',
+  [SECRET_CARD_ID.JEFF_WINCH]: '/assets/cards/secret/jeff-winch.jpg',
 };
 
-export const SECRET_CARD_AUDIO_PATHS: Record<SecretCardId, string> = {
+export const SECRET_CARD_AUDIO_PATHS: Partial<Record<SecretCardId, string>> = {
   [SECRET_CARD_ID.SECONDHAND_SPAGHETTI]: '/assets/audio/secret/lil-blizz-secondhand-spaghetti.m4a',
   [SECRET_CARD_ID.PISSED_OFF]: '/assets/audio/secret/lil-blizz-pissed-off.m4a',
   [SECRET_CARD_ID.SUMMER]: '/assets/audio/secret/lil-blizz-summer.m4a',
@@ -103,6 +107,59 @@ export const SECRET_CARDS: readonly PlayableCardDefinition[] = [
     abilityName: 'Troubleshooting',
     abilityDesc: 'Give a random friendly character +1/+1 at the start of your shift.',
   }),
+  {
+    playableCardId: SECRET_CARD_ID.BROKEN_HMI,
+    archiveId: '',
+    displayName: 'Broken HMI',
+    variationName: 'Secret Native',
+    cardType: 'EQUIPMENT',
+    rarity: 'RARE',
+    department: 'TECH',
+    shiftCost: 3,
+    attack: 0,
+    health: 0,
+    maxHealth: 0,
+    efficiency: 0,
+    stamina: 0,
+    maxStamina: 0,
+    keywords: [],
+    abilityId: 'ABILITY_CABLE_WHIP',
+    abilityName: 'Cable Whip',
+    abilityDesc:
+      'Whenever this character attacks a character, also deal 1 damage to adjacent opposing characters.',
+    flavor: '',
+    isActive: true,
+    isUnique: false,
+    source: 'OFFICIAL',
+    createdAt: CREATED_TS,
+    updatedAt: CREATED_TS,
+  } as PlayableCardDefinition,
+  {
+    playableCardId: SECRET_CARD_ID.JEFF_WINCH,
+    archiveId: '',
+    displayName: 'Jeff Winch',
+    variationName: 'Secret Native',
+    cardType: 'INCIDENT',
+    rarity: 'RARE',
+    department: 'BOOKING',
+    shiftCost: 2,
+    attack: 0,
+    health: 0,
+    maxHealth: 0,
+    efficiency: 0,
+    stamina: 0,
+    maxStamina: 0,
+    keywords: [],
+    abilityId: 'ABILITY_HOT_LIGHTS',
+    abilityName: 'Cap Stone Order',
+    abilityDesc: 'Deal 2 damage to all characters on the battlefield.',
+    flavor: '',
+    isActive: true,
+    isUnique: false,
+    source: 'OFFICIAL',
+    createdAt: CREATED_TS,
+    updatedAt: CREATED_TS,
+  } as PlayableCardDefinition,
 ];
 
 export function isSecretCardId(id: string | null | undefined): id is SecretCardId {

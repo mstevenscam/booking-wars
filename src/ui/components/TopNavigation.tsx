@@ -25,6 +25,7 @@ interface TopNavigationProps {
   turnNumber?: number;
   matchId?: string;
   isStoryMatchActive?: boolean;
+  isMatchResumable?: boolean;
 }
 
 export const TopNavigation: React.FC<TopNavigationProps> = ({
@@ -34,8 +35,9 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
   turnNumber = 4,
   matchId = 'bw-match-772',
   isStoryMatchActive = false,
+  isMatchResumable = false,
 }) => {
-  const navItems: { screen: VisualScreenType; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }[] = [
+  const allNavItems: { screen: VisualScreenType; label: string; shortLabel: string; icon: React.FC<{ className?: string }> }[] = [
     { screen: 'BATTLEFIELD', label: 'Battlefield', shortLabel: 'Battlefield', icon: Swords },
     { screen: 'MAIN_MENU', label: 'Main Menu', shortLabel: 'Menu', icon: Menu },
     { screen: 'STORY_MODE', label: 'Story Mode', shortLabel: 'Story', icon: BookMarked },
@@ -45,6 +47,14 @@ export const TopNavigation: React.FC<TopNavigationProps> = ({
     { screen: 'SETTINGS', label: 'Settings', shortLabel: 'Settings', icon: Settings },
     { screen: 'COMMAND_CENTER', label: 'Rules & Architecture', shortLabel: 'Rules', icon: Terminal },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.screen === 'COMMAND_CENTER') return false;
+    if (item.screen === 'BATTLEFIELD') {
+      return isMatchResumable || activeScreen === 'BATTLEFIELD';
+    }
+    return true;
+  });
 
   const isArenaMenu = activeScreen === 'MAIN_MENU';
 

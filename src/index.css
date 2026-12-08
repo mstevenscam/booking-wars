@@ -3531,3 +3531,172 @@
     transition: opacity 180ms ease-out;
   }
 }
+
+/* ============================================================================
+ * FIRST-LAUNCH HOW TO PLAY PROMINENT BRONZE/GOLD GLOW
+ * ============================================================================ */
+
+@keyframes bwHowToPlayGlow {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(245, 196, 81, 0.72),
+      0 0 18px rgba(217, 155, 38, 0.55),
+      0 0 34px rgba(180, 115, 22, 0.35);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(253, 224, 132, 0.95),
+      0 0 28px rgba(245, 184, 65, 0.85),
+      0 0 52px rgba(217, 119, 6, 0.52);
+    filter: brightness(1.1);
+  }
+}
+
+.bw-howtoplay-firstlaunch-glow {
+  border-color: rgba(251, 191, 36, 0.9) !important;
+  background: linear-gradient(135deg, rgba(146, 88, 22, 0.55) 0%, rgba(180, 120, 32, 0.45) 50%, rgba(120, 72, 18, 0.6) 100%) !important;
+  color: #fef3c7 !important;
+  animation: bwHowToPlayGlow 2.1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-howtoplay-firstlaunch-glow {
+    animation: none !important;
+    box-shadow:
+      0 0 0 2px rgba(251, 191, 36, 0.9),
+      0 0 24px rgba(217, 155, 38, 0.65);
+  }
+}
+
+/* ============================================================================
+ * HOME SCREEN BROKEN HMI FRESNEL LIGHT — IRREGULAR BALLAST FLICKER
+ * Localized to the left-side studio Fresnel fixture; GPU-composited only.
+ * ============================================================================ */
+
+@keyframes bwHmiBallastFlicker {
+  0% {
+    opacity: 0.74;
+    transform: scale(0.98);
+  }
+  9% {
+    opacity: 0.82;
+    transform: scale(1);
+  }
+  12% {
+    opacity: 0.22;
+    transform: scale(0.86);
+  }
+  14% {
+    opacity: 0.92;
+    transform: scale(1.04);
+  }
+  17% {
+    opacity: 0.68;
+    transform: scale(0.97);
+  }
+  26% {
+    opacity: 0.79;
+    transform: scale(1);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  31% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  40% {
+    opacity: 0.76;
+    transform: scale(0.99);
+  }
+  41.5% {
+    opacity: 0.14;
+    transform: scale(0.82);
+  }
+  43% {
+    opacity: 0.88;
+    transform: scale(1.03);
+  }
+  44.5% {
+    opacity: 0.24;
+    transform: scale(0.87);
+  }
+  46% {
+    opacity: 0.96;
+    transform: scale(1.06);
+  }
+  52% {
+    opacity: 0.75;
+    transform: scale(0.99);
+  }
+  61% {
+    opacity: 0.81;
+    transform: scale(1.01);
+  }
+  63% {
+    opacity: 0.98;
+    transform: scale(1.07);
+  }
+  66% {
+    opacity: 0.66;
+    transform: scale(0.96);
+  }
+  72% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  73.5% {
+    opacity: 0.18;
+    transform: scale(0.85);
+  }
+  75.5% {
+    opacity: 0.86;
+    transform: scale(1.02);
+  }
+  85% {
+    opacity: 0.77;
+    transform: scale(1);
+  }
+  87% {
+    opacity: 1;
+    transform: scale(1.09);
+  }
+  89% {
+    opacity: 0.42;
+    transform: scale(0.92);
+  }
+  91% {
+    opacity: 0.84;
+    transform: scale(1.01);
+  }
+  100% {
+    opacity: 0.74;
+    transform: scale(0.98);
+  }
+}
+
+.bw-hmi-flicker-glow {
+  animation: bwHmiBallastFlicker 7.4s linear infinite;
+  will-change: opacity, transform;
+}
+
+.bw-hmi-hitbox {
+  background: transparent;
+  border: none;
+  padding: 0;
+  transition: filter 160ms ease-out;
+}
+
+.bw-hmi-hitbox:hover {
+  filter: brightness(1.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bw-hmi-flicker-glow {
+    animation: none !important;
+    opacity: 0.74 !important;
+    transform: scale(1) !important;
+  }
+}

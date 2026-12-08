@@ -726,6 +726,7 @@ export default function App() {
         turnNumber={gameState.turnNumber}
         matchId={gameState.matchId}
         isStoryMatchActive={isStoryMatchActive}
+        isMatchResumable={liveGameController.isLiveMatch() && !gameState.isMatchFinished}
       />
 
       {/* Screen Router */}

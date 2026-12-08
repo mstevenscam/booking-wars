@@ -48,10 +48,25 @@ test('SettingsScreen renders all four sections with DS-1/DS-2A primitives and ac
   assert.ok(html.includes('Supervisor and Unique cards.'));
   assert.ok(!html.includes('Supervisor and Rare cards.'));
 
-  // Discreet Advanced / Development Demo Mode preserved
+  // Discreet Advanced / Development Demo Mode preserved, collapsed behind dropdown by default
+  assert.ok(html.includes('data-testid="settings-advanced-toggle"'));
+  assert.ok(html.includes('aria-expanded="false"'));
+  assert.ok(html.includes('data-testid="settings-advanced-panel"'));
+  assert.ok(html.includes('class="hidden"'));
   assert.ok(html.includes('data-testid="settings-load-demo-battlefield"'));
   assert.ok(html.includes('Load Demonstration Battlefield'));
   assert.ok(html.includes('Restore Fresh Demo State'));
+
+  // Expanded state opens the Advanced / Development panel
+  const expandedHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(SettingsScreen, {
+      onResetDemo: () => {},
+      onLoadDemoBattlefield: () => {},
+      initialAdvancedOpen: true,
+    })
+  );
+  assert.ok(expandedHtml.includes('aria-expanded="true"'));
+  assert.equal(expandedHtml.includes('id="settings-advanced-panel" data-testid="settings-advanced-panel" hidden=""'), false);
 
   // No neon-green / legacy slate dashboard classes or transition-all
   assert.ok(!html.includes('bg-emerald-500'), 'Must not use neon emerald toggles');
