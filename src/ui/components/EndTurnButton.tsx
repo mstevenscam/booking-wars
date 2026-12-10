@@ -12,6 +12,7 @@ interface EndTurnButtonProps {
   onAdvancePhase: () => void;
   disabled?: boolean;
   disabledReason?: string;
+  isGlowing?: boolean;
 }
 
 export const EndTurnButton: React.FC<EndTurnButtonProps> = ({
@@ -19,13 +20,19 @@ export const EndTurnButton: React.FC<EndTurnButtonProps> = ({
   activePhase,
   onAdvancePhase,
   disabled = false,
-  disabledReason
+  disabledReason,
+  isGlowing = false,
 }) => {
   const isActionPhase = activePhase === 'OPERATIONAL_ACTION';
   const isInteractive = isPlayerTurn && !disabled;
 
   return (
-    <div className="relative flex flex-col items-center select-none p-1 sm:p-1.5 rounded-2xl bg-gradient-to-b from-stone-900 via-amber-950/90 to-stone-950 border-2 border-amber-500/80 shadow-[0_12px_28px_rgba(0,0,0,0.95)]">
+    <div
+      data-phase-glow={isGlowing ? 'true' : undefined}
+      className={`relative flex flex-col items-center select-none p-1 sm:p-1.5 rounded-2xl bg-gradient-to-b from-stone-900 via-amber-950/90 to-stone-950 border-2 border-amber-500/80 shadow-[0_12px_28px_rgba(0,0,0,0.95)] ${
+        isGlowing ? 'bw-phase-start-shift-glow' : ''
+      }`}
+    >
       {/* Corner Hex Rivets */}
       <div className="absolute top-1 left-1 hex-bolt" />
       <div className="absolute top-1 right-1 hex-bolt" />

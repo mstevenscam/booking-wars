@@ -30,7 +30,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { GameViewCard, CardArtworkPositioning } from '../types';
-import { CardView, getDepartmentColor, getDepartmentDisplayName, getCardTypeDisplayName } from './CardView';
+import { CardView, getDepartmentColor, getDepartmentDisplayName, getDepartmentTooltip, getCardTypeDisplayName } from './CardView';
 import { BUILT_IN_CARD_IDS } from '../archive/cardCompatibilityValidator';
 import { PERMANENT_IMPORTED_CARD_IDS } from '../permanentImportedPack';
 import { isSecretCardId } from '../secretCards';
@@ -285,8 +285,20 @@ export const CardInspectorModal: React.FC<CardInspectorModalProps> = ({
             <div className="flex items-start justify-between">
               <div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-                  <span className={`px-2 py-0.5 rounded border uppercase tracking-wider text-[10px] ${getDepartmentColor(card.department)}`}>
+                  <span
+                    title={getDepartmentTooltip(card.department)}
+                    aria-label={getDepartmentTooltip(card.department)}
+                    className={`px-2 py-0.5 rounded border uppercase tracking-wider text-[10px] ${getDepartmentColor(card.department)}`}
+                  >
                     {getDepartmentDisplayName(card.department)}
+                    {card.department === 'CHAOS' && (
+                      <span
+                        data-testid="chaos-department-legend"
+                        className="ml-1 font-normal normal-case opacity-85"
+                      >
+                        (Chaos)
+                      </span>
+                    )}
                   </span>
                   <span
                     data-testid="card-inspector-provenance-badge"

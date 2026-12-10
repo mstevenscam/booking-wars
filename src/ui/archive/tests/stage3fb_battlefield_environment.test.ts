@@ -119,10 +119,10 @@ describe('Stage 3F-B — Immersive Battlefield Environment & Board Transformatio
       );
 
       assert.ok(markup.includes('tactical-bay-slot'), 'Contains tactical-bay-slot class for empty bays');
-      assert.ok(markup.includes('BAY 1'), 'Renders Bay 1 identifier');
-      assert.ok(markup.includes('BAY 5'), 'Renders Bay 5 identifier');
-      assert.ok(markup.includes('RETURN DROP'), 'Renders position name');
-      assert.ok(markup.includes('FAST DISPATCH'), 'Renders position name');
+      assert.equal(markup.includes('BAY 1'), false, 'Omits Bay 1 clutter text from empty slots');
+      assert.equal(markup.includes('BAY 5'), false, 'Omits Bay 5 clutter text from empty slots');
+      assert.equal(markup.includes('RETURN DROP'), false, 'Omits position flavor text from empty slots');
+      assert.equal(markup.includes('FAST DISPATCH'), false, 'Omits position flavor text from empty slots');
     });
   });
 
@@ -169,8 +169,9 @@ describe('Stage 3F-B — Immersive Battlefield Environment & Board Transformatio
         })
       );
 
-      assert.ok(markup.includes('BOOKING QUEUE'), 'Renders queue label');
+      assert.ok(markup.includes('QUEUE'), 'Renders compact queue label');
       assert.ok(markup.includes('conveyor-belt-strip'), 'Contains animated conveyor belt strip');
+      assert.equal(markup.includes('Active Reservations'), false, 'Omits verbose reservation count copy');
     });
   });
 

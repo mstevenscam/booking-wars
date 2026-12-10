@@ -332,7 +332,8 @@ describe('Stage T-1.1 Remediation Regression Test Suite', () => {
         attack: 1,
         health: 4,
         efficiency: 1,
-        stamina: 4
+        stamina: 4,
+        abilities: [CANONICAL_ABILITY_CATALOG['ABILITY_TELEPHOTO_ZOOM']],
       }, 'p1', 'BATTLEFIELD');
 
       state.players.p1.battlefield.push(
@@ -342,7 +343,8 @@ describe('Stage T-1.1 Remediation Regression Test Suite', () => {
       );
 
       const log = executeClockOut(state);
-      assert.ok(log.events.some(e => e.includes('Broadcast 4K Camera Rig gained +1 Attack for occupying centre slot. (Total Attack: 2)')));
+      assert.ok(log.events.some(e => e.includes('gained +1 Attack for occupying centre slot. (Total Attack: 2)')));
+      assert.equal(camera.attack, 2, 'Camera attack must increase to 2');
       assert.ok(!log.events.some(e => e.includes('gained +1 Efficiency') || e.includes('Total Efficiency')));
     });
   });

@@ -177,4 +177,58 @@ describe('Workstream G — Trigger Cues, Reduced Motion, Keyboard A11y & Engine 
     assert.ok(reducedBlock.includes('.animate-ping'));
     assert.ok(reducedBlock.includes('.animate-spin'));
   });
+
+  test('4. Opponent ability cues resolve exact slotId and collapse duplicate burst entries', () => {
+    const storage = new ArchiveStorage();
+    const artwork = new CardArtworkManager(storage);
+    const validator = new CardCompatibilityValidator(storage);
+    const bridge = new CardBridge(storage, artwork, validator);
+
+    const p1Deck = createStandardComplianceRoster(bridge);
+    const p2Deck = createStandardComplianceRoster(bridge);
+    const engineState = createInitialGameState({
+      matchId: 'ws-g-dedup-test',
+      config: 'CONFIG_D',
+      p1Deck,
+      p2Deck,
+      prngSeed: 99,
+      shuffleDecks: false,
+    });
+    engineState.activePlayerId = 'p2';
+    engineState.currentPhase = 'OPERATIONAL_ACTION';
+
+    // Put an opponent card in slot_2 (array index 0!) with Timmy Run
+    const oppCard = engineState.players.p2.hand[0];
+    oppCard.abilities = [CANONICAL_ABILITY_CATALOG.ABILITY_CAGE_LOCKDOWN];
+    engineState.players.p2.battlefield.push({
+      slotId: 'slot_2',
+      card: oppCard,
+      canAttack: false,
+      enteredTurn: 1,
+      hasAttackedThisTurn: false,
+    });
+
+    // Simulate single deploy action logging two matching Ability lines in one burst
+    engineState.historyLog.push(
+      'Player P2 deployed Evelyn Frost for 5 Shift.',
+      `Ability [Timmy Run] gave ${oppCard.cardDefId} (+0/+2) this turn.`,
+      `Ability [Timmy Run] gave ally-2 (+0/+2) this turn.`
+    );
+
+    const view = convertEngineToVisualState(engineState, artwork);
+    const triggers = (view.recentAbilityTriggers || []).filter((t) => t.abilityName === 'Timmy Run');
+    assert.equal(triggers.length, 1, 'Duplicate cues in the same action burst must collapse to 1');
+    assert.equal(triggers[0].ownerSide, 'OPPONENT');
+    assert.equal(triggers[0].slotIndex, 2, 'Must resolve slotId slot_2 to slotIndex 2 rather than array index 0');
+    assert.equal(triggers[0].instanceId, oppCard.instanceId);
+
+    // Separate action burst later in historyLog still produces its own cue
+    engineState.historyLog.push(
+      'Player P2 declared attack with Evelyn Frost.',
+      `Ability [Timmy Run] gave ${oppCard.cardDefId} (+0/+2) this turn.`
+    );
+    const view2 = convertEngineToVisualState(engineState, artwork);
+    const triggers2 = (view2.recentAbilityTriggers || []).filter((t) => t.abilityName === 'Timmy Run');
+    assert.equal(triggers2.length, 2, 'Separate action bursts must preserve separate cues');
+  });
 });

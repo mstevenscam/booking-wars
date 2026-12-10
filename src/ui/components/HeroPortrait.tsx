@@ -84,13 +84,13 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = React.memo(({
       {activePopups.map((popup, idx) => (
         <div 
           key={popup.id}
-          style={{ transform: `translate(-50%, calc(-100% - ${idx * 26}px))` }}
-          className={`absolute -top-3 left-1/2 z-50 px-3 py-1 rounded-full font-black text-xs shadow-2xl anim-damage-medallion whitespace-nowrap flex flex-col items-center leading-none ${
+          style={{ transform: `translate(-50%, calc(-100% - ${idx * 30}px))` }}
+          className={`absolute -top-2 left-1/2 z-50 px-3.5 py-1.5 rounded-full font-black text-sm sm:text-base tracking-tight shadow-[0_8px_24px_rgba(0,0,0,0.85)] anim-damage-medallion whitespace-nowrap flex flex-col items-center leading-none ${
             popup.kind === 'buf' 
-              ? 'medallion-damage-buf text-cyan-200 border-2 border-cyan-400 bg-cyan-950/90'
+              ? 'medallion-damage-buf text-cyan-100 border-2 border-cyan-300 bg-cyan-950/95'
               : popup.kind === 'hp'
-                ? 'medallion-damage-hp text-rose-100 border-2 border-rose-400 bg-rose-950/90'
-                : 'medallion-damage-morale bg-amber-600 text-white border-2 border-amber-300'
+                ? 'medallion-damage-hp text-white border-2 border-rose-300 bg-rose-700/95'
+                : 'medallion-damage-morale bg-red-600 text-white border-2 border-amber-200'
           }`}
         >
           <span>{popup.text}</span>
@@ -159,32 +159,40 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = React.memo(({
         )}
       </div>
 
-      {/* Hero Nameplate Ribbon */}
-      <div className={`-mt-2.5 sm:-mt-3 relative z-20 px-2.5 sm:px-3 py-0.5 rounded-xl shadow-xl text-center max-w-[135px] sm:max-w-[165px] ${
+      {/* Hero Nameplate Ribbon (QA-010: widened & wrapping-safe so longer character names don't truncate) */}
+      <div className={`-mt-2.5 sm:-mt-3 relative z-20 px-2.5 sm:px-3.5 py-0.5 rounded-xl shadow-xl text-center max-w-[168px] sm:max-w-[215px] ${
         isOpponent ? 'executive-nameplate' : 'technician-nameplate'
       }`}>
-        <div className="text-[9.5px] sm:text-[11px] font-black text-slate-100 truncate tracking-tight">
+        <div
+          className="text-[9.5px] sm:text-[11px] font-black text-slate-100 leading-tight tracking-tight line-clamp-2"
+          title={player.name}
+        >
           {player.name}
         </div>
-        <div className={`text-[7.5px] sm:text-[8px] font-bold uppercase tracking-widest truncate ${
-          isOpponent ? 'text-amber-400' : 'text-sky-300'
-        }`}>
+        <div
+          className={`text-[7.5px] sm:text-[8px] font-bold uppercase tracking-wider leading-tight line-clamp-2 ${
+            isOpponent ? 'text-amber-400' : 'text-sky-300'
+          }`}
+          title={player.title}
+        >
           {player.title}
         </div>
       </div>
 
       {/* Hearthstone-Style Large Morale (Health) Jewel — Mounted on Right Portrait Flank above Nameplate */}
       <div 
+        data-testid={isOpponent ? 'opponent-health-jewel' : 'player-health-jewel'}
+        data-health-drop={moraleReaction === 'damage' ? 'true' : undefined}
         className={`absolute top-1/2 -translate-y-1/2 -right-3 sm:-right-4 z-30 w-8 sm:w-9 lg:w-10 h-8 sm:h-9 lg:h-10 rounded-full border-2 shadow-2xl flex items-center justify-center text-white font-black text-xs sm:text-sm lg:text-base font-mono drop-shadow-[0_4px_8px_rgba(0,0,0,0.95)] transition-all ${
-          moraleReaction === 'damage' ? 'ring-4 ring-rose-500 shadow-[0_0_20px_rgba(244,63,94,0.9)] animate-pulse' : ''
-        } ${
-          moraleReaction === 'heal' ? 'ring-4 ring-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.9)]' : ''
-        } ${
-          percentage > 50 
-            ? 'bg-gradient-to-br from-emerald-400 via-green-600 to-teal-800 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.5)]' 
-            : percentage > 25 
-              ? 'bg-gradient-to-br from-amber-400 via-orange-600 to-amber-800 border-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.5)]' 
-              : 'bg-gradient-to-br from-rose-500 via-red-600 to-rose-900 border-rose-300 animate-pulse shadow-[0_0_16px_rgba(239,68,68,0.8)]'
+          moraleReaction === 'damage'
+            ? 'bw-health-drop-hit bg-gradient-to-br from-rose-400 via-red-600 to-rose-950 border-rose-200 ring-4 ring-rose-500'
+            : moraleReaction === 'heal'
+              ? 'ring-4 ring-emerald-400 shadow-[0_0_20px_rgba(52,211,153,0.9)] bg-gradient-to-br from-emerald-400 via-green-600 to-teal-800 border-emerald-200'
+              : percentage > 50 
+                ? 'bg-gradient-to-br from-emerald-400 via-green-600 to-teal-800 border-emerald-200 shadow-[0_0_12px_rgba(16,185,129,0.5)]' 
+                : percentage > 25 
+                  ? 'bg-gradient-to-br from-amber-400 via-orange-600 to-amber-800 border-amber-200 shadow-[0_0_12px_rgba(245,158,11,0.5)]' 
+                  : 'bg-gradient-to-br from-rose-500 via-red-600 to-rose-900 border-rose-300 animate-pulse shadow-[0_0_16px_rgba(239,68,68,0.8)]'
         }`}
         title={`Player Health: ${currentHp} / ${maxHp}`}
       >

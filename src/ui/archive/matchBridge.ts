@@ -61,6 +61,7 @@ import { CardArtworkManager, cardArtworkManager } from './cardArtworkManager';
 import { SavedDeck, SavedDeckCardEntry, SavedDeckService, savedDeckService } from './savedDeckService';
 import { PlayableCardDefinition } from './types';
 import { resolveCardArtwork } from './cardArtworkRegistry';
+import { formatPlayableCardDisplayName } from './cardDisplayName';
 import {
   normalizeCardRarity,
   isSupervisorCard,
@@ -647,12 +648,15 @@ export function convertEngineToVisualState(
     return {
       id: inst.instanceId || inst.id || `card-${Math.random()}`,
       templateId: cardDefId,
-      name: isTempInternToken ? 'TEMP INTERN' : (def?.name || inst.cardName || cardDefId),
+      name: isTempInternToken
+        ? 'TEMP INTERN'
+        : formatPlayableCardDisplayName(cardDefId, def?.name || inst.cardName || cardDefId),
       cardType,
       rarity: isTempInternToken ? 'COMMON' : resolvedRarity,
       department: isTempInternToken ? 'BOOKING' : ((def as any)?.department || 'TECH'),
       shiftCost: isTempInternToken ? 1 : (inst.currentCost !== undefined ? inst.currentCost : (def?.baseCost || 0)),
       attack: inst.attack !== undefined ? inst.attack : (inst.efficiency !== undefined ? inst.efficiency : (def?.attack ?? def?.efficiency ?? 0)),
+      baseAttack: isTempInternToken ? 1 : (def?.attack ?? def?.efficiency ?? inst.attack ?? inst.efficiency ?? 0),
       health: inst.health !== undefined ? inst.health : (inst.stamina !== undefined ? inst.stamina : (def?.health ?? def?.stamina ?? 0)),
       maxHealth: inst.maxHealth !== undefined ? inst.maxHealth : (inst.maxStamina !== undefined ? inst.maxStamina : (def?.maxHealth ?? def?.maxStamina ?? def?.health ?? def?.stamina ?? 0)),
       healthBuffer: inst.temporaryHealthBuffer || inst.temporaryStaminaBuffer || 0,
@@ -871,16 +875,21 @@ export function convertEngineToVisualState(
     });
 
     const scanStart = Math.max(0, engineState.historyLog.length - 20);
+    const burstCueKeys = new Set<string>();
     for (let i = scanStart; i < engineState.historyLog.length; i++) {
       const entry = engineState.historyLog[i];
       if (!entry || /fizzled|suppressed|skipped|had no |no other |hit 0|restored 0 |bypassed: card was already played|not recognized/i.test(entry)) {
+        burstCueKeys.clear();
         continue;
       }
       const abilityMatch = entry.match(/^Ability \[([^\]]+)\]/);
       const drawMatch = entry.match(/^Player (P1|P2) drew .+ via \[([^\]]+)\]/);
       const shieldMatch = entry.match(/^Successful scan \((Divine Lanyard)\) absorbed/);
       const abilityName = abilityMatch?.[1] || drawMatch?.[2] || shieldMatch?.[1];
-      if (!abilityName) continue;
+      if (!abilityName) {
+        burstCueKeys.clear();
+        continue;
+      }
 
       const hasExplicitP1 = /\bPlayer P1\b|\bp1\b/i.test(entry);
       const hasExplicitP2 = /\bPlayer P2\b|\bp2\b/i.test(entry);
@@ -902,7 +911,12 @@ export function convertEngineToVisualState(
             ? s.card.abilities.find((ab: any) => ab?.name === abilityName)
             : undefined;
           if ((cardDefId && entry.includes(cardDefId)) || (cardName && entry.includes(cardName)) || Boolean(matchedAb)) {
-            matchedSlotIndex = typeof s.slotIndex === 'number' ? s.slotIndex : idx;
+            let resolvedSlotIdx = typeof s.slotIndex === 'number' ? s.slotIndex : idx;
+            if (typeof s.slotId === 'string' && s.slotId.startsWith('slot_')) {
+              const parsed = parseInt(s.slotId.replace('slot_', ''), 10);
+              if (!isNaN(parsed)) resolvedSlotIdx = parsed;
+            }
+            matchedSlotIndex = resolvedSlotIdx;
             matchedInstanceId = s.card.instanceId;
             matchedAbilityId = matchedAb?.abilityId;
             matchedEffectType = matchedAb?.effectType;
@@ -927,6 +941,13 @@ export function convertEngineToVisualState(
         }
       }
 
+      const summaryText = formatAbilityCueSummary(entry, abilityName);
+      const burstKey = `${ownerSide}|${matchedInstanceId ?? matchedSlotIndex ?? 'global'}|${abilityName}|${summaryText ?? ''}`;
+      if (burstCueKeys.has(burstKey)) {
+        continue;
+      }
+      burstCueKeys.add(burstKey);
+
       recentAbilityTriggers.push({
         id: `trig-${i}`,
         abilityName,
@@ -937,7 +958,7 @@ export function convertEngineToVisualState(
         turn: engineState.currentTurn,
         abilityId: matchedAbilityId,
         effectType: matchedEffectType,
-        summaryText: formatAbilityCueSummary(entry, abilityName),
+        summaryText,
         category: classifyAbilityCueCategory(entry, abilityName, matchedEffectType),
       });
     }

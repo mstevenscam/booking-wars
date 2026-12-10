@@ -37,6 +37,7 @@ import {
 import { CardDefinition, CardType as EngineCardType } from '../../engine/state';
 import { CANONICAL_ABILITY_CATALOG, AbilityDefinition } from '../../engine/abilities';
 import { resolveCardArtwork } from './cardArtworkRegistry';
+import { formatPlayableCardDisplayName } from './cardDisplayName';
 import {
   PERMANENT_IMPORTED_ARCHIVE_IDS,
   PERMANENT_IMPORTED_CARDS,
@@ -267,7 +268,7 @@ export class CardBridge {
       valid.push({
         id: playable.playableCardId,
         templateId: playable.playableCardId,
-        name: playable.displayName,
+        name: formatPlayableCardDisplayName(playable.playableCardId, playable.displayName),
         cardType: playable.cardType,
         rarity: normalizedRarity,
         department: playable.department,
@@ -514,7 +515,7 @@ export class CardBridge {
       templateId: playable.playableCardId,
       archiveId: playable.archiveId || undefined,
       sourceCardId: playable.archiveId || playable.playableCardId,
-      name: playable.displayName || 'Untitled Card',
+      name: formatPlayableCardDisplayName(playable.playableCardId, playable.displayName),
       cardType: playable.cardType,
       rarity: normalizedRarity,
       department: playable.department,
@@ -560,6 +561,10 @@ export class CardBridge {
         `Card '${playable.playableCardId}' cannot be converted to engine CardDefinition: ${report.errors.join('; ')}`
       );
     }
+    report.engineCardDefinition.name = formatPlayableCardDisplayName(
+      playable.playableCardId,
+      report.engineCardDefinition.name
+    );
 
     // Return a decoupled clone
     return JSON.parse(JSON.stringify(report.engineCardDefinition));
@@ -759,7 +764,7 @@ export class CardBridge {
 
       details.push({
         cardId: playable.playableCardId,
-        displayName: playable.displayName || 'Untitled',
+        displayName: formatPlayableCardDisplayName(playable.playableCardId, playable.displayName),
         category: report.category,
         isPlayable: report.isPlayable,
         errors: report.errors,

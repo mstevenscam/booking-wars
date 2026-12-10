@@ -395,6 +395,11 @@ describe('Jeff Winch — Story Mode Campaign Completion Reward', () => {
     assert.equal(state.players.p1.currentShift, 3, 'Must spend 2 Shift Points (5 -> 3)');
     assert.equal(p1Unit.health, 3, 'Friendly character must take 2 Cap Stone Order damage (5 -> 3)');
     assert.equal(p2Unit.health, 3, 'Enemy character must take 2 Cap Stone Order damage (5 -> 3)');
+    assert.equal(
+      state.players.p1.battlefield.some((s) => s.card.cardDefId === SECRET_CARD_ID.JEFF_WINCH),
+      false,
+      'Jeff Winch must not remain on the battlefield as a Character or permanent unit'
+    );
     assert.ok(
       state.players.p1.breakroom.some((c) => c.cardDefId === SECRET_CARD_ID.JEFF_WINCH),
       'Played Spell moves to Breakroom after resolution'

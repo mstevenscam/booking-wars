@@ -14,6 +14,7 @@ interface TargetingArrowProps {
   endX: number;
   endY: number;
   isOverValidTarget?: boolean;
+  mode?: 'attack' | 'play';
 }
 
 export const TargetingArrow: React.FC<TargetingArrowProps> = ({
@@ -21,7 +22,8 @@ export const TargetingArrow: React.FC<TargetingArrowProps> = ({
   startY,
   endX,
   endY,
-  isOverValidTarget = false
+  isOverValidTarget = false,
+  mode = 'attack',
 }) => {
   // Control point for a slight natural curve
   const dx = endX - startX;
@@ -38,11 +40,29 @@ export const TargetingArrow: React.FC<TargetingArrowProps> = ({
   // Angle for arrowhead
   const angle = Math.atan2(endY - midY, endX - midX) * (180 / Math.PI);
 
-  const strokeColor = isOverValidTarget ? '#ef4444' : '#f59e0b';
-  const glowColor = isOverValidTarget ? 'rgba(239, 68, 68, 0.7)' : 'rgba(245, 158, 11, 0.7)';
+  const strokeColor =
+    mode === 'play'
+      ? isOverValidTarget
+        ? '#22c55e'
+        : '#ef4444'
+      : isOverValidTarget
+        ? '#ef4444'
+        : '#f59e0b';
+  const glowColor =
+    mode === 'play'
+      ? isOverValidTarget
+        ? 'rgba(34, 197, 94, 0.75)'
+        : 'rgba(239, 68, 68, 0.7)'
+      : isOverValidTarget
+        ? 'rgba(239, 68, 68, 0.7)'
+        : 'rgba(245, 158, 11, 0.7)';
 
   return (
-    <svg 
+    <svg
+      data-testid="targeting-arrow"
+      data-arrow-mode={mode}
+      data-arrow-valid={isOverValidTarget ? 'true' : 'false'}
+      data-arrow-color={strokeColor}
       className="fixed inset-0 w-full h-full pointer-events-none z-50 overflow-visible"
       style={{ filter: `drop-shadow(0 0 8px ${glowColor})` }}
     >

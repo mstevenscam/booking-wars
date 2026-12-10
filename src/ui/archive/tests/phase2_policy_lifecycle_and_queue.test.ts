@@ -124,8 +124,9 @@ describe('Phase 2 — Active Policy Docks (WS-C1) & Mock Queue Cleanup (WS-C2)',
     const conveyorSnippet = html
       .slice(conveyorIdx, playerRowIdx > conveyorIdx ? playerRowIdx : conveyorIdx + 3500)
       .replace(/<!-- -->/g, '');
-    assert.ok(conveyorSnippet.includes('0 Active Reservations'));
-    assert.ok(conveyorSnippet.includes('Booking Queue is clear'));
+    assert.ok(conveyorSnippet.includes('data-queue-count="0"'));
+    assert.ok(conveyorSnippet.includes('data-queue-drop-zone="true"'));
+    assert.equal(conveyorSnippet.includes('Booking Queue is clear'), false);
     assert.ok(!conveyorSnippet.includes(activeVis.player.activePolicy.name));
   });
 
@@ -156,7 +157,7 @@ describe('Phase 2 — Active Policy Docks (WS-C1) & Mock Queue Cleanup (WS-C2)',
     assert.ok(normalizedHtml.includes('Equipment Sign-Out Mandate'));
     assert.ok(normalizedHtml.includes('Mandatory Coffee Break'));
     assert.ok(normalizedHtml.includes('OPP ACTIVE'));
-    assert.ok(normalizedHtml.includes('3 Active Reservations'), 'Pending queue tickets must remain in central QueueConveyor');
+    assert.ok(normalizedHtml.includes('data-queue-count="3"'), 'Pending queue tickets must remain in central QueueConveyor');
   });
 
   test('3. ActivePolicyDock transition states: IDLE does not replay enactment, ENACTING animates once, REPEALING exits cleanly, null is inactive', () => {

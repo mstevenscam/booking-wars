@@ -345,7 +345,7 @@ describe('Interactive Guided Tutorial — Narration, Production Battlefield & Is
 
     s = applyTutorialDeployCard(s, 0);
     assert.equal(s.deployedFromHand, true);
-    assert.equal(s.player.shiftAvailable, 2);
+    assert.equal(s.player.shiftAvailable, 3);
     const visAfterDeploy = buildTutorialVisualGameState(s, 'playing-card');
     assert.equal(visAfterDeploy.player.battlefield[0]?.character?.name, 'Cage Barcode Runner');
 
@@ -385,7 +385,6 @@ describe('Interactive Guided Tutorial — Narration, Production Battlefield & Is
         React.createElement(GuidedTutorialOverlay, { isOpen: true, onClose: () => {} })
       );
       assert.ok(html.includes(`data-combat-speed="${speed}"`), `Missing speed ${speed}`);
-      assert.ok(html.includes('Step 1 of 8'));
       assert.ok(html.includes('Welcome to Booking Wars'));
       // Real production BattlefieldScreen elements
       assert.ok(html.includes('data-testid="booking-queue-conveyor"'), 'Must render real QueueConveyor');
@@ -401,13 +400,11 @@ describe('Interactive Guided Tutorial — Narration, Production Battlefield & Is
       assert.ok(html.includes('data-tutorial-stat="attack"'));
       assert.ok(html.includes('data-tutorial-stat="health"'));
       assert.ok(html.includes('data-tutorial-card-id="tut-hand-runner"'));
-      // Narration controls
-      assert.ok(html.includes('data-testid="tutorial-narration-enabled"'));
+      // Simplified top playback controls (redundant Narration On/Off, Captions, and Narrator caption bar removed)
       assert.ok(html.includes('data-testid="tutorial-narration-play-pause"'));
       assert.ok(html.includes('data-testid="tutorial-narration-replay"'));
       assert.ok(html.includes('data-testid="tutorial-narration-mute"'));
-      assert.ok(html.includes('data-testid="tutorial-narration-captions"'));
-      assert.ok(html.includes('data-testid="tutorial-caption-bar"'));
+      assert.equal(html.includes('data-testid="tutorial-caption-bar"'), false);
       // Navigation controls
       assert.ok(html.includes('data-testid="tutorial-btn-back"'));
       assert.ok(html.includes('data-testid="tutorial-btn-next"'));
@@ -426,7 +423,7 @@ describe('Interactive Guided Tutorial — Narration, Production Battlefield & Is
         initialStepIndex: 7,
       })
     );
-    assert.ok(doneHtml.includes('Step 8 of 8'));
+    assert.ok(!doneHtml.includes('Step 8 of 8'));
     assert.ok(doneHtml.includes("You&#x27;re Ready to Play!") || doneHtml.includes("You're Ready to Play!"));
     assert.ok(doneHtml.includes('data-testid="tutorial-completion-screen"'));
     assert.ok(doneHtml.includes('data-testid="tutorial-completion-restart"'));
@@ -486,7 +483,8 @@ describe('Interactive Guided Tutorial — Narration, Production Battlefield & Is
     const cssText = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf8');
     const tutorialCssStart = cssText.indexOf('Guided Tutorial Audio-Synced Soft Diffused Glow Spotlights');
     assert.ok(tutorialCssStart >= 0, 'Expected soft diffused glow tutorial CSS section');
-    const tutorialCss = cssText.slice(tutorialCssStart);
+    const nextSectionIdx = cssText.indexOf('/* ============================================================================', tutorialCssStart + 80);
+    const tutorialCss = nextSectionIdx > tutorialCssStart ? cssText.slice(tutorialCssStart, nextSectionIdx) : cssText.slice(tutorialCssStart);
     assert.ok(tutorialCss.includes('drop-shadow('));
     assert.ok(tutorialCss.includes('[data-tutorial-cue="card-shift-cost"]'));
     assert.ok(!/0\s+0\s+0\s+[1-9]px/.test(tutorialCss), 'Hard 0-blur outline ring must not be used');

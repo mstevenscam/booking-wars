@@ -46,6 +46,7 @@ import {
 } from 'lucide-react';
 import { GameViewCard, CardRarity, CardType, Department } from '../types';
 import { resolveCardArtwork } from '../archive/cardArtworkRegistry';
+import { SECRET_CARD_ID } from '../secretCards';
 import {
   getArtworkTransformStyle,
   computeUnclippedCropStyle,
@@ -68,6 +69,9 @@ interface CardViewProps {
   isInteractable?: boolean;
   canAttack?: boolean;
   isPlayable?: boolean;
+  expandAbilityText?: boolean;
+  suppressHoverLift?: boolean;
+  footerCenterAction?: React.ReactNode;
   onClick?: () => void;
   onInspect?: () => void;
   customOverlay?: React.ReactNode;
@@ -125,6 +129,17 @@ export const resolveCardBodyText = (
   return null;
 };
 
+export const getDepartmentTooltip = (dept: Department): string => {
+  switch (dept) {
+    case 'CHAOS': return '1/1 is the Chaos department.';
+    case 'TECH': return 'Tech & Film department.';
+    case 'BOOKING': return 'Booking department.';
+    case 'FACILITIES': return 'Media department.';
+    case 'ADMIN': return 'Supervisor department.';
+    default: return `${dept} department.`;
+  }
+};
+
 export const getDepartmentDisplayName = (dept: Department) => {
   switch (dept) {
     case 'TECH': return 'Student';
@@ -164,6 +179,9 @@ export const CardView: React.FC<CardViewProps> = ({
   isInteractable = true,
   canAttack = false,
   isPlayable = false,
+  expandAbilityText = false,
+  suppressHoverLift = false,
+  footerCenterAction,
   onClick,
   onInspect,
   customOverlay,
@@ -242,12 +260,14 @@ export const CardView: React.FC<CardViewProps> = ({
         : 'ccg-rarity-common';
 
   // Dimensional sizes
-  const dimensions = {
-    compact: 'w-28 sm:w-32 h-40 sm:h-46 text-[9.5px]',
-    board: 'w-full max-w-[130px] sm:max-w-[155px] h-46 sm:h-58 text-[10px] sm:text-xs',
-    standard: 'w-42 sm:w-48 h-60 sm:h-68 text-xs',
-    large: 'w-68 sm:w-76 h-96 sm:h-[430px] text-sm'
-  }[size];
+  const dimensions = expandAbilityText
+    ? 'w-48 sm:w-52 min-h-[256px] sm:min-h-[284px] h-auto text-xs'
+    : {
+        compact: 'w-28 sm:w-32 h-40 sm:h-46 text-[9.5px]',
+        board: 'w-full max-w-[130px] sm:max-w-[155px] h-46 sm:h-58 text-[10px] sm:text-xs',
+        standard: 'w-42 sm:w-48 h-60 sm:h-68 text-xs',
+        large: 'w-68 sm:w-76 h-96 sm:h-[430px] text-sm'
+      }[size];
 
   const isCompact = size === 'compact';
   const isLarge = size === 'large';
@@ -279,7 +299,7 @@ export const CardView: React.FC<CardViewProps> = ({
         ${isSelected ? 'ring-3 ring-amber-400 scale-[1.06] -translate-y-2 card-glow-amber z-40' : ''}
         ${canAttack && !isSelected ? 'ring-2 ring-emerald-400 minion-ready-glow cursor-pointer' : ''}
         ${isPlayable && !isSelected ? 'card-playable-glow ring-2 ring-emerald-400/90' : ''}
-        ${isInteractable ? 'hover:-translate-y-2 hover:scale-[1.03] cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400' : 'cursor-default'}
+        ${isInteractable ? (suppressHoverLift ? 'cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400' : 'hover:-translate-y-2 hover:scale-[1.03] cursor-pointer focus-visible:ring-2 focus-visible:ring-amber-400') : 'cursor-default'}
         ${card.isExhausted ? 'opacity-70 saturate-60' : 'opacity-100'}
         ${animationClass}
       `}
@@ -328,14 +348,17 @@ export const CardView: React.FC<CardViewProps> = ({
       <div className="bw-nameplate-plaque pt-2 sm:pt-2.5 px-2 pb-1 rounded-t-[1.2rem] z-20">
         <div className={`flex items-center justify-between pl-6 ${isUnique ? 'pr-12' : 'pr-3'}`}>
           <div 
-            className="font-black text-slate-100 truncate text-[10px] sm:text-[11.5px] tracking-tight leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" 
+            className={`font-black text-slate-100 ${expandAbilityText ? 'whitespace-normal text-[11.5px] sm:text-[13px]' : 'truncate text-[10px] sm:text-[11.5px]'} tracking-tight leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]`} 
             title={card.name}
           >
             {card.name}
           </div>
         </div>
         <div className="flex items-center justify-between gap-1 text-[7px] sm:text-[8px] pl-6 pr-1 mt-0.5 text-slate-300 font-bold uppercase tracking-wider min-w-0">
-          <span className={`${getDepartmentColor(card.department).split(' ')[0]} truncate min-w-0`}>
+          <span
+            className={`${getDepartmentColor(card.department).split(' ')[0]} truncate min-w-0`}
+            title={getDepartmentTooltip(card.department)}
+          >
             {getDepartmentDisplayName(card.department)}
           </span>
           <span className="text-slate-300 font-mono shrink-0">
@@ -347,7 +370,7 @@ export const CardView: React.FC<CardViewProps> = ({
       {/* 4. SCULPTED ARTWORK APERTURE */}
       <div
         ref={artworkWindowRef}
-        className={`ccg-artwork-window w-full ${isCompact ? 'h-[33%]' : isLarge ? 'h-[45%]' : 'h-[40%]'}`}
+        className={`ccg-artwork-window w-full shrink-0 ${expandAbilityText ? 'h-[96px] sm:h-[116px]' : isCompact ? 'h-[33%]' : isLarge ? 'h-[45%]' : 'h-[40%]'}`}
       >
         {hasValidArtwork ? (
           <img
@@ -367,11 +390,12 @@ export const CardView: React.FC<CardViewProps> = ({
               }
             }}
             onError={() => setImageError(true)}
+            draggable={false}
             referrerPolicy="no-referrer"
             className={
               useUnclippedCrop
                 ? 'absolute max-w-none max-h-none pointer-events-none select-none filter contrast-105'
-                : 'w-full h-full object-cover object-center filter contrast-105'
+                : 'w-full h-full object-cover object-center pointer-events-none select-none filter contrast-105'
             }
             style={artworkImgStyle}
           />
@@ -434,12 +458,12 @@ export const CardView: React.FC<CardViewProps> = ({
       {/* 6. ABILITY & FLAVOUR TEXT BOX (Work-Order Plaque) */}
       <div
         data-tutorial-stat="ability-box"
-        className={`card-text-shield bw-work-order-plaque flex-1 ${isCompact ? 'px-1.5 py-0.5' : 'px-2.5 py-1.5'} flex flex-col justify-between text-slate-200 overflow-hidden leading-tight z-10 border-b border-white/5`}
+        className={`card-text-shield bw-work-order-plaque flex-1 ${expandAbilityText ? 'px-3 py-2 overflow-visible' : isCompact ? 'px-1.5 py-0.5 overflow-hidden' : 'px-2.5 py-1.5 overflow-hidden'} flex flex-col justify-between text-slate-200 leading-tight z-10 border-b border-white/5`}
       >
         <div>
           {/* Ability Title & Rule Text */}
           {card.abilityName && (
-            <div className={`font-black text-amber-300 ${isCompact ? 'text-[8px]' : 'text-[8.5px] sm:text-[9.5px]'} truncate flex items-center gap-1`}>
+            <div className={`font-black text-amber-300 ${expandAbilityText ? 'text-[10.5px] sm:text-[11.5px] whitespace-normal' : isCompact ? 'text-[8px] truncate' : 'text-[8.5px] sm:text-[9.5px] truncate'} flex items-center gap-1`}>
               <span>{card.abilityName}:</span>
             </div>
           )}
@@ -449,7 +473,7 @@ export const CardView: React.FC<CardViewProps> = ({
             return (
               <p
                 data-card-text-kind={body.isLore ? 'lore' : 'ability'}
-                className={`${body.isLore ? 'italic text-slate-400' : 'text-slate-200'} ${isCompact ? 'text-[7.5px] leading-[1.2] line-clamp-2 mt-0' : isLarge ? 'text-[8px] sm:text-[9px] leading-snug line-clamp-4 mt-0.5' : 'text-[8px] sm:text-[9px] leading-snug line-clamp-3 mt-0.5'}`}
+                className={`${body.isLore ? 'italic text-slate-400' : 'text-slate-200'} ${expandAbilityText ? 'text-[10px] sm:text-[11px] leading-[1.35] whitespace-normal mt-0.5' : isCompact ? 'text-[7.5px] leading-[1.2] line-clamp-2 mt-0' : isLarge ? 'text-[8px] sm:text-[9px] leading-snug line-clamp-4 mt-0.5' : 'text-[8px] sm:text-[9px] leading-snug line-clamp-3 mt-0.5'}`}
               >
                 {body.text}
               </p>
@@ -458,17 +482,17 @@ export const CardView: React.FC<CardViewProps> = ({
         </div>
 
         {/* Keywords & Flavor Quote */}
-        <div className="mt-0.5">
+        <div className="mt-1">
           {card.keywords.length > 0 && (
             <div className="flex flex-wrap gap-1 mb-0.5">
-              {card.keywords.slice(0, 2).map((kw, i) => (
-                <span key={i} className="text-[6.5px] sm:text-[7.5px] px-1 py-0.5 rounded bg-amber-950/80 text-amber-200 font-bold border border-amber-500/40 shadow-sm">
+              {(expandAbilityText ? card.keywords : card.keywords.slice(0, 2)).map((kw, i) => (
+                <span key={i} className={`${expandAbilityText ? 'text-[8px] sm:text-[8.5px] px-1.5' : 'text-[6.5px] sm:text-[7.5px] px-1'} py-0.5 rounded bg-amber-950/80 text-amber-200 font-bold border border-amber-500/40 shadow-sm`}>
                   {kw}
                 </span>
               ))}
             </div>
           )}
-          {!isCompact && card.abilityName && card.flavor && (
+          {!isCompact && !expandAbilityText && card.abilityName && card.flavor && (
             <p className="text-[7px] sm:text-[7.5px] italic text-slate-400 truncate" title={card.flavor}>
               "{card.flavor}"
             </p>
@@ -488,6 +512,13 @@ export const CardView: React.FC<CardViewProps> = ({
             <span className="ccg-stat-attack-num">{card.attack ?? card.efficiency}</span>
           </div>
 
+          {/* Optional compact center action (e.g. Deploy pill when selected in hand) */}
+          {footerCenterAction && (
+            <div className="flex-1 flex items-center justify-center px-1 z-30">
+              {footerCenterAction}
+            </div>
+          )}
+
           {/* Health Sculpted Ruby Shield Medallion — Bottom Right */}
           <div 
             data-tutorial-stat="health"
@@ -499,24 +530,30 @@ export const CardView: React.FC<CardViewProps> = ({
         </div>
       ) : (
         /* NON-CHARACTER CARD FOOTER BANNER */
-        <div className="h-5 sm:h-6 bg-slate-950 border-t border-white/10 px-2 flex items-center justify-center text-[7.5px] sm:text-[8.5px] font-black uppercase tracking-wider rounded-b-[1.2rem] z-20">
-          {isIncident && (
-            <div className="flex items-center gap-1.5 text-rose-300">
-              <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />
-              <span>DISRUPTIVE INCIDENT</span>
-            </div>
-          )}
-          {isEquipment && (
-            <div className="flex items-center gap-1.5 text-sky-300">
-              <Paperclip className="w-3 h-3 text-sky-400 shrink-0" />
-              <span>GEAR ATTACHMENT</span>
-            </div>
-          )}
-          {isPolicy && (
-            <div className="flex items-center gap-1.5 text-amber-300">
-              <ScrollText className="w-3 h-3 text-amber-400 shrink-0" />
-              <span>ADMINISTRATIVE DIRECTIVE</span>
-            </div>
+        <div className="h-6 sm:h-7 bg-slate-950 border-t border-white/10 px-2 flex items-center justify-center text-[7.5px] sm:text-[8.5px] font-black uppercase tracking-wider rounded-b-[1.2rem] z-20">
+          {footerCenterAction ? (
+            footerCenterAction
+          ) : (
+            <>
+              {isIncident && (
+                <div className="flex items-center gap-1.5 text-rose-300">
+                  <AlertTriangle className="w-3 h-3 text-red-400 shrink-0" />
+                  <span>{card.templateId === SECRET_CARD_ID.JEFF_WINCH ? 'WEBCO (SPELL)' : 'DISRUPTIVE INCIDENT'}</span>
+                </div>
+              )}
+              {isEquipment && (
+                <div className="flex items-center gap-1.5 text-sky-300">
+                  <Paperclip className="w-3 h-3 text-sky-400 shrink-0" />
+                  <span>GEAR ATTACHMENT</span>
+                </div>
+              )}
+              {isPolicy && (
+                <div className="flex items-center gap-1.5 text-amber-300">
+                  <ScrollText className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span>ADMINISTRATIVE DIRECTIVE</span>
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

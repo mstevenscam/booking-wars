@@ -44,6 +44,7 @@ export interface GameViewCard {
   shiftCost: number;
   deployTax?: number;
   attack?: number;            // Canonical: Combat Power (Attack)
+  baseAttack?: number;        // Canonical: Printed base Attack before buffs/debuffs
   health?: number;            // Canonical: Current Health
   maxHealth?: number;         // Canonical: Maximum Health
   healthBuffer?: number;      // Canonical: Ablative Health Buffer

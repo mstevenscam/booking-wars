@@ -42,6 +42,7 @@ interface BoardMinionTileProps {
   isDamaged?: boolean;
   isDefeatedExit?: boolean;
   isSummoning?: boolean;
+  isQueueArrival?: boolean;
   isEquipping?: boolean;
   equipCallout?: { equipmentName: string; statText: string; style: EquipmentVisualStyle } | null;
   slotReaction?: 'BUFF' | 'HEAL' | 'SILENCE' | 'SHIELD' | 'GEAR_SHATTER' | null;
@@ -67,6 +68,7 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
   isDamaged = false,
   isDefeatedExit = false,
   isSummoning = false,
+  isQueueArrival = false,
   isEquipping = false,
   equipCallout = null,
   slotReaction = null,
@@ -104,10 +106,39 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
   const [imageError, setImageError] = useState(false);
   const [imageAspectRatio, setImageAspectRatio] = useState<number | null>(null);
   const [frameAspectRatio, setFrameAspectRatio] = useState<number>(DEFAULT_FRAME_ASPECT_RATIO);
+  const [attackBoostPopup, setAttackBoostPopup] = useState<{ delta: number; seq: number } | null>(null);
+  const prevAttackSnapshotRef = useRef<{ cardId: string; attack: number }>({
+    cardId: card.id,
+    attack: Number(card.attack ?? card.efficiency ?? 0),
+  });
   const artworkFrameRef = useRef<HTMLDivElement>(null);
   const artworkImgRef = useRef<HTMLImageElement>(null);
   const IconComp = getIconComponent(card.iconName);
   const deptColor = getDepartmentColor(card.department);
+
+  const curAttackVal = Number(card.attack ?? card.efficiency ?? 0);
+  const baseAttackVal = Number(card.baseAttack ?? curAttackVal);
+
+  useEffect(() => {
+    const prev = prevAttackSnapshotRef.current;
+    if (prev.cardId !== card.id) {
+      prevAttackSnapshotRef.current = { cardId: card.id, attack: curAttackVal };
+      setAttackBoostPopup(null);
+      return;
+    }
+    if (curAttackVal > prev.attack) {
+      const delta = curAttackVal - prev.attack;
+      prevAttackSnapshotRef.current = { cardId: card.id, attack: curAttackVal };
+      setAttackBoostPopup((curr) => ({ delta, seq: (curr?.seq ?? 0) + 1 }));
+      const timer = setTimeout(() => {
+        setAttackBoostPopup(null);
+      }, 1450);
+      return () => clearTimeout(timer);
+    }
+    if (curAttackVal !== prev.attack) {
+      prevAttackSnapshotRef.current = { cardId: card.id, attack: curAttackVal };
+    }
+  }, [card.id, curAttackVal]);
 
   const resolvedArtUrl = resolveCardArtwork(card.templateId || card.id, card.imageUrl);
   const hasValidArtwork = Boolean(resolvedArtUrl && !imageError);
@@ -147,24 +178,26 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
       }));
 
   // Idle breathing variation: active when not in transient action/reaction states
-  const isActionState = isSelected || isPreparingAttack || isDamaged || isDefeatedExit || isSummoning || Boolean(animationClass);
+  const isActionState = isSelected || isPreparingAttack || isDamaged || isDefeatedExit || isSummoning || isQueueArrival || Boolean(animationClass);
   const idleClass = !isActionState ? `minion-idle-${Math.abs(idleVariant) % 5}` : '';
 
   // Stage 3F-C & 3F-E Dynamic Action / Reaction Class
   // Phase 1: Never apply anticipation class simultaneously with active strike animationClass
-  const dynamicActionClass = isSummoning
-    ? 'anim-minion-summon-reveal'
-    : isDefeatedExit
-      ? 'anim-defeat-exit'
-      : isDamaged
-        ? 'anim-damage-recoil'
-        : animationClass
-          ? ''
-          : isPreparingAttack
-            ? (isPlayerMinion ? 'anim-attack-anticipate-player' : 'anim-attack-anticipate-opp')
-            : isSelected
-              ? 'anim-minion-selected'
-              : '';
+  const dynamicActionClass = isQueueArrival
+    ? 'bw-queue-card-drop-in'
+    : isSummoning
+      ? 'anim-minion-summon-reveal'
+      : isDefeatedExit
+        ? 'anim-defeat-exit'
+        : isDamaged
+          ? 'anim-damage-recoil'
+          : animationClass
+            ? ''
+            : isPreparingAttack
+              ? (isPlayerMinion ? 'anim-attack-anticipate-player' : 'anim-attack-anticipate-opp')
+              : isSelected
+                ? 'anim-minion-selected'
+                : '';
 
   const supervisorPresenceClass = isSupervisor && !isActionState ? 'anim-supervisor-presence' : '';
 
@@ -331,6 +364,30 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
         </div>
       )}
 
+      {/* Queue Dispatch Beam & Brass Impact Ring when arriving from Booking Queue */}
+      {isQueueArrival && !isDefeatedExit && (
+        <>
+          <div
+            aria-hidden="true"
+            data-queue-arrival="true"
+            className="bw-queue-beam-flash absolute -inset-x-2 -top-8 bottom-0 rounded-2xl bg-gradient-to-b from-amber-300/60 via-amber-400/25 to-transparent pointer-events-none z-40"
+          />
+          <div
+            aria-hidden="true"
+            className="bw-queue-beam-flash absolute -inset-2 rounded-[2.2rem] border-3 border-amber-300 shadow-[0_0_26px_rgba(251,191,36,0.9)] pointer-events-none z-40"
+          />
+        </>
+      )}
+
+      {/* Vivid Outer Green Aura when Ready to Attack */}
+      {canAttack && !isSelected && !isDefeatedExit && (
+        <div
+          aria-hidden="true"
+          data-ready-attack-aura="true"
+          className="absolute -inset-2 rounded-[2.2rem] bg-emerald-400/30 blur-md pointer-events-none -z-10"
+        />
+      )}
+
       {/* Oval Minion Frame */}
       <div className={`relative w-full h-[88%] rounded-[2rem] border-3 overflow-hidden shadow-2xl flex flex-col justify-between transition-all
         ${isSupervisor 
@@ -341,7 +398,7 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
               ? 'card-rarity-uncommon bg-gradient-to-b from-emerald-950/60 via-slate-900 to-slate-950'
               : 'card-rarity-common bg-gradient-to-b from-slate-800 via-slate-900 to-slate-950'
         }
-        ${canAttack && !isSelected ? 'minion-ready-glow border-emerald-400 ring-2 ring-emerald-400/80' : ''}
+        ${canAttack && !isSelected ? 'minion-ready-glow border-emerald-300 ring-3 ring-green-400' : ''}
         ${isSelected ? 'ring-3 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.8)] border-amber-300' : ''}
         ${isTargetable ? 'ring-3 ring-red-500 shadow-[0_0_25px_rgba(239,68,68,0.8)] anim-target-valid' : ''}
         ${card.isExhausted ? 'opacity-70 saturate-60' : ''}
@@ -471,14 +528,42 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
 
       {/* STAT MEDALLIONS (Hearthstone-style bottom corner jewels) */}
 
-      {/* Attack (Efficiency) Medallion — Bottom Left Sword */}
-      <div
-        data-testid="minion-attack-medallion"
-        className="absolute -bottom-1 -left-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full bg-gradient-to-br from-yellow-500 via-amber-600 to-red-700 border-2 border-amber-200 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
-        title={`Attack: ${card.attack ?? card.efficiency}`}
-      >
-        <span className="leading-none drop-shadow">{card.attack ?? card.efficiency}</span>
-      </div>
+      {/* Attack (Efficiency) Medallion — Bottom Left Sword (Green when boosted above base Attack) */}
+      {(() => {
+        const isAttackBuffed = curAttackVal > baseAttackVal;
+        const isAttackDebuffed = curAttackVal < baseAttackVal;
+        const attackState = isAttackBuffed ? 'buffed' : isAttackDebuffed ? 'debuffed' : 'base';
+        const isPopping = Boolean(attackBoostPopup) || (slotReaction === 'BUFF' && isAttackBuffed);
+        const attackMedallionStyle = isAttackBuffed
+          ? 'bg-gradient-to-br from-emerald-300 via-green-500 to-emerald-700 border-emerald-100 ring-2 ring-emerald-300/90 shadow-[0_0_16px_rgba(52,211,153,0.9)]'
+          : isAttackDebuffed
+            ? 'bg-gradient-to-br from-slate-500 via-rose-800 to-slate-900 border-rose-300/80'
+            : 'bg-gradient-to-br from-yellow-500 via-amber-600 to-red-700 border-amber-200';
+        const attackTitle = isAttackBuffed
+          ? `Attack: ${curAttackVal} (Base ${baseAttackVal}, +${curAttackVal - baseAttackVal})`
+          : isAttackDebuffed
+            ? `Attack: ${curAttackVal} (Base ${baseAttackVal})`
+            : `Attack: ${curAttackVal}`;
+        return (
+          <div
+            key={attackBoostPopup ? `atk-pop-${attackBoostPopup.seq}` : 'atk-base'}
+            data-testid="minion-attack-medallion"
+            data-attack-state={attackState}
+            className={`absolute -bottom-1 -left-1 z-20 w-6 sm:w-7 md:w-8 h-6 sm:h-7 md:h-8 rounded-full border-2 shadow-xl flex items-center justify-center text-white font-black text-[11px] sm:text-xs md:text-sm font-mono tabular-nums drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)] transition-colors ${attackMedallionStyle} ${isPopping ? 'bw-attack-buff-pop' : ''}`}
+            title={attackTitle}
+          >
+            {attackBoostPopup && (
+              <span
+                data-testid="minion-attack-boost-popup"
+                className="bw-stat-delta-float absolute -top-6 left-1/2 z-40 px-1.5 py-0.5 rounded-full bg-emerald-950/95 border border-emerald-300 text-emerald-200 text-[10px] font-black tracking-tight shadow-lg whitespace-nowrap pointer-events-none"
+              >
+                +{attackBoostPopup.delta} ATK
+              </span>
+            )}
+            <span className="leading-none drop-shadow">{curAttackVal}</span>
+          </div>
+        );
+      })()}
 
       {/* Stamina (Health) Medallion — Bottom Right Shield (Green full, Crimson wounded, Cyan shielded buffer) */}
       {(() => {
@@ -536,8 +621,8 @@ export const BoardMinionTile: React.FC<BoardMinionTileProps> = React.memo(({
         </div>
       )}
 
-      {/* Tactical Card Tooltip on Hover (Portaled to document.body above QueueConveyor & all battlefield layers) */}
-      {showTooltip && (() => {
+      {/* Tactical Card Tooltip on Hover (hidden while aiming/selecting/targeting so opposite-lane cards stay unobscured) */}
+      {showTooltip && !isAiming && !isSelected && !isTargetable && (() => {
         const tooltipNode = (
           <div
             data-testid="board-minion-hover-tooltip"

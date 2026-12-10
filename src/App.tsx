@@ -217,8 +217,10 @@ export function canExecuteResetDemo(params: {
 
 /**
  * Pure navigation-interception decision helper for TopNavigation tabs & brand link.
- * Unfinished active Story battles prompt abandonment before leaving BATTLEFIELD;
- * finished Story matches exit cleanly without an abandon prompt.
+ * QA-006: Unfinished active Story battles can be backgrounded cleanly when visiting
+ * Menu, Collection, Settings, Deck Builder, or Archive (leaving the match resumable
+ * via the Battlefield toolbar button). Returning directly to the Story Mode campaign
+ * map still prompts abandonment, and finished Story matches exit cleanly.
  */
 export function resolveTopNavScreenSelection(params: {
   targetScreen: VisualScreenType;
@@ -237,9 +239,13 @@ export function resolveTopNavScreenSelection(params: {
       activeStorySession.matchId === gameState.matchId
   );
   if (activeScreen === 'BATTLEFIELD' && hasMatchedStorySession) {
-    return gameState.isMatchFinished
-      ? { action: 'EXIT_FINISHED_STORY', targetScreen }
-      : { action: 'PROMPT_ABANDON', targetScreen };
+    if (gameState.isMatchFinished) {
+      return { action: 'EXIT_FINISHED_STORY', targetScreen };
+    }
+    if (targetScreen === 'STORY_MODE') {
+      return { action: 'PROMPT_ABANDON', targetScreen };
+    }
+    return { action: 'NAVIGATE', targetScreen };
   }
   return { action: 'NAVIGATE', targetScreen };
 }

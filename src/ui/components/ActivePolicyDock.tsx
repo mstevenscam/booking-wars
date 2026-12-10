@@ -80,13 +80,42 @@ export const ActivePolicyDock: React.FC<ActivePolicyDockProps> = React.memo(({
     displayPolicy.abilityName ? ` — ${displayPolicy.abilityName}` : ''
   }${displayPolicy.abilityDesc ? `: ${displayPolicy.abilityDesc}` : ''}`;
 
+  const isEnacting = transitionState === 'ENACTING' && Boolean(policy) && !isRepealing;
+  const calloutTestId = isOpponent ? 'policy-enacted-callout-opponent' : 'policy-enacted-callout-player';
+
   return (
     <div
       data-testid={dockTestId}
       data-policy-state={isRepealing ? 'repealing' : 'active'}
       data-policy-id={displayPolicy.id}
-      className={`shrink-0 max-w-[180px] sm:max-w-[235px] min-w-0 ${className}`}
+      className={`relative shrink-0 max-w-[180px] sm:max-w-[235px] min-w-0 ${className}`}
     >
+      {isEnacting && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid={calloutTestId}
+          className={`bw-shift-alert-pill absolute bottom-full right-0 mb-2 z-50 pointer-events-none whitespace-nowrap px-2.5 py-1 rounded-lg bg-slate-950/95 border text-[10px] font-bold tracking-wide shadow-[0_6px_18px_rgba(0,0,0,0.65)] flex items-center gap-1.5 ${
+            isOpponent
+              ? 'border-rose-400/80 text-rose-200'
+              : 'border-amber-300/85 text-amber-200'
+          }`}
+        >
+          <ShieldCheck
+            className={`w-3 h-3 shrink-0 ${isOpponent ? 'text-rose-400' : 'text-emerald-400'}`}
+          />
+          <span>
+            {isOpponent ? 'Opp Policy Active:' : 'Policy Active:'}{' '}
+            <strong className="text-white">{displayPolicy.name}</strong>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`absolute -bottom-1 right-5 w-2 h-2 rotate-45 bg-slate-950 border-r border-b ${
+              isOpponent ? 'border-rose-400/80' : 'border-amber-300/85'
+            }`}
+          />
+        </div>
+      )}
       <div
         key={displayPolicy.id}
         role={isRepealing ? undefined : 'button'}
@@ -115,6 +144,12 @@ export const ActivePolicyDock: React.FC<ActivePolicyDockProps> = React.memo(({
           isOpponent
             ? 'bg-gradient-to-r from-rose-950/95 via-red-950/95 to-slate-950/95 border-rose-500/90 shadow-[0_4px_16px_rgba(244,63,94,0.35)]'
             : 'bg-gradient-to-r from-amber-950/95 via-stone-900/95 to-slate-950/95 border-amber-400/90 shadow-[0_4px_16px_rgba(245,158,11,0.35)]'
+        } ${
+          isEnacting
+            ? isOpponent
+              ? 'ring-2 ring-rose-300/90 shadow-[0_0_22px_rgba(244,63,94,0.55)]'
+              : 'ring-2 ring-amber-300/90 shadow-[0_0_22px_rgba(245,158,11,0.55)]'
+            : ''
         } ${animClass}`}
       >
         {/* Artwork Thumbnail or Policy Seal Icon */}

@@ -484,8 +484,8 @@ export function createInitialTutorialSandboxState(): TutorialSandboxState {
       maxPlayerHealth: 30,
       morale: 30,
       maxMorale: 30,
-      shiftAvailable: 4,
-      shiftCap: 4,
+      shiftAvailable: 5,
+      shiftCap: 5,
       hand: [runner, julian, flightCase],
       deckCount: 24,
       discardCount: 2,
@@ -502,8 +502,8 @@ export function createInitialTutorialSandboxState(): TutorialSandboxState {
       maxPlayerHealth: 30,
       morale: 30,
       maxMorale: 30,
-      shiftAvailable: 4,
-      shiftCap: 4,
+      shiftAvailable: 5,
+      shiftCap: 5,
       hand: [],
       deckCount: 22,
       discardCount: 3,
@@ -549,9 +549,9 @@ export function createInitialTutorialSandboxState(): TutorialSandboxState {
     selectedAbilityDemoId: null,
     abilityPreviewCue: null,
     activePhaseIndex: 3, // OPERATIONAL_ACTION
-    sampleTurnNumber: 4,
-    sampleShiftAvailable: 2,
-    sampleShiftCapacity: 4,
+    sampleTurnNumber: 5,
+    sampleShiftAvailable: 5,
+    sampleShiftCapacity: 5,
     phaseDemoStepsCompleted: 0,
   };
 }
@@ -733,20 +733,23 @@ export function buildTutorialVisualGameState(
     return { slotIndex, character: null };
   });
 
-  const recentAbilityTriggers = sandbox.selectedAbilityDemoId
+  const activeAbilityDemo = sandbox.selectedAbilityDemoId
+    ? TUTORIAL_ABILITY_SHOWCASE_CARDS.find((a) => a.id === sandbox.selectedAbilityDemoId)
+    : undefined;
+  const demoAbilityName = activeAbilityDemo?.card?.abilityName || activeAbilityDemo?.triggerLabel || 'Ability Trigger';
+  const recentAbilityTriggers = activeAbilityDemo
     ? [
         {
           id: `tut-trig-${sandbox.selectedAbilityDemoId}`,
-          abilityName:
-            TUTORIAL_ABILITY_SHOWCASE_CARDS.find((a) => a.id === sandbox.selectedAbilityDemoId)?.triggerLabel ||
-            'Ability Trigger',
+          abilityName: demoAbilityName,
           eventText: sandbox.abilityPreviewCue || '',
           ownerSide: 'PLAYER' as const,
           slotIndex: sandbox.selectedAbilityDemoId === 'on-clock-out' ? 2 : 1,
           turn: sandbox.sampleTurnNumber,
           summaryText:
-            TUTORIAL_ABILITY_SHOWCASE_CARDS.find((a) => a.id === sandbox.selectedAbilityDemoId)?.triggerLabel ||
-            undefined,
+            activeAbilityDemo.triggerLabel && activeAbilityDemo.triggerLabel !== demoAbilityName
+              ? activeAbilityDemo.triggerLabel
+              : undefined,
           category: 'BUFF' as const,
         },
       ]

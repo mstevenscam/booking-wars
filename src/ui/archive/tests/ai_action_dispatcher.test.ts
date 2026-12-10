@@ -306,7 +306,8 @@ describe('AI Action Dispatcher Exhaustive Verification Suite', () => {
       });
 
       const markup = ReactDOMServer.renderToStaticMarkup(element);
-      assert.ok(markup.includes('Opponent is planning operational shift...'), 'Banner renders during opponent turn');
+      assert.ok(markup.includes('data-testid="ai-thinking-indicator"'), 'Compact AI thinking indicator renders during opponent turn');
+      assert.ok(markup.includes('aria-label="Opponent is thinking"'), 'Accessible opponent thinking label renders during opponent turn');
       controller.dispose();
     });
 

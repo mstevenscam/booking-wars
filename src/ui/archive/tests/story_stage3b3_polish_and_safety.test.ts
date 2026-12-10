@@ -289,6 +289,7 @@ describe('Story Mode Stage 3B.3 — Work Block A: Opponent Identity & Navigation
       }),
       { action: 'NOOP' }
     );
+    // QA-006: Menu, Collection, and Settings background the active Story match so it stays resumable
     assert.deepEqual(
       resolveTopNavScreenSelection({
         targetScreen: 'MAIN_MENU',
@@ -296,7 +297,35 @@ describe('Story Mode Stage 3B.3 — Work Block A: Opponent Identity & Navigation
         activeStorySession: activeSession,
         gameState: unfinishedGameState,
       }),
-      { action: 'PROMPT_ABANDON', targetScreen: 'MAIN_MENU' }
+      { action: 'NAVIGATE', targetScreen: 'MAIN_MENU' }
+    );
+    assert.deepEqual(
+      resolveTopNavScreenSelection({
+        targetScreen: 'COLLECTION',
+        activeScreen: 'BATTLEFIELD',
+        activeStorySession: activeSession,
+        gameState: unfinishedGameState,
+      }),
+      { action: 'NAVIGATE', targetScreen: 'COLLECTION' }
+    );
+    assert.deepEqual(
+      resolveTopNavScreenSelection({
+        targetScreen: 'SETTINGS',
+        activeScreen: 'BATTLEFIELD',
+        activeStorySession: activeSession,
+        gameState: unfinishedGameState,
+      }),
+      { action: 'NAVIGATE', targetScreen: 'SETTINGS' }
+    );
+    // Navigating directly back to Story campaign map still prompts explicit abandon confirmation
+    assert.deepEqual(
+      resolveTopNavScreenSelection({
+        targetScreen: 'STORY_MODE',
+        activeScreen: 'BATTLEFIELD',
+        activeStorySession: activeSession,
+        gameState: unfinishedGameState,
+      }),
+      { action: 'PROMPT_ABANDON', targetScreen: 'STORY_MODE' }
     );
 
     // Cancel path leaves match, session, and dialog clean without leaving BATTLEFIELD

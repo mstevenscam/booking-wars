@@ -187,9 +187,9 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
         </ArenaStatusBadge>
       }
     >
-      {/* Toast Save Alert */}
+      {/* Toast Save Alert (anchored bottom-right so it never overlaps the Settings header) */}
       {showSavedFeedback && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 px-4 w-full max-w-md pointer-events-none flex justify-center">
+        <div className="fixed bottom-5 right-5 z-50 px-4 max-w-md pointer-events-none flex justify-end">
           <ArenaToast
             variant="success"
             title="Preferences saved to client storage!"

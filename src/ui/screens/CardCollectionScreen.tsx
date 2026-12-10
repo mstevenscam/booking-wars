@@ -828,13 +828,23 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                 />
               )}
 
-              <ArenaFilterGroup
-                label="Department"
-                ariaLabel="Filter by department"
-                value={selectedDept}
-                onChange={setSelectedDept}
-                options={DEPARTMENT_OPTIONS}
-              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <ArenaFilterGroup
+                  label="Department"
+                  ariaLabel="Filter by department"
+                  value={selectedDept}
+                  onChange={setSelectedDept}
+                  options={DEPARTMENT_OPTIONS}
+                />
+                <span
+                  data-testid="chaos-dept-filter-hint"
+                  title="1/1 is the Chaos department."
+                  aria-label="1/1 is the Chaos department."
+                  className="text-[10px] font-mono text-purple-300/80 px-1.5 py-0.5 rounded bg-purple-950/40 border border-purple-500/30 select-none"
+                >
+                  1/1 = Chaos
+                </span>
+              </div>
 
               <ArenaFilterGroup
                 label="Rarity"

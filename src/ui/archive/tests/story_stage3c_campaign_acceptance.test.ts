@@ -421,7 +421,7 @@ describe('Story Mode Stage 3C — Full Campaign End-to-End Acceptance', () => {
     });
     assert.ok(launch.session);
 
-    // Active unfinished Story match prompts abandon on TopNav exit
+    // QA-006: Visiting Menu/Collection/Settings backgrounds active Story match cleanly so Battlefield can resume
     assert.deepEqual(
       resolveTopNavScreenSelection({
         targetScreen: 'MAIN_MENU',
@@ -429,7 +429,16 @@ describe('Story Mode Stage 3C — Full Campaign End-to-End Acceptance', () => {
         activeStorySession: launch.session,
         gameState: { matchId: launch.session.matchId, isMatchFinished: false },
       }),
-      { action: 'PROMPT_ABANDON', targetScreen: 'MAIN_MENU' }
+      { action: 'NAVIGATE', targetScreen: 'MAIN_MENU' }
+    );
+    assert.deepEqual(
+      resolveTopNavScreenSelection({
+        targetScreen: 'STORY_MODE',
+        activeScreen: 'BATTLEFIELD',
+        activeStorySession: launch.session,
+        gameState: { matchId: launch.session.matchId, isMatchFinished: false },
+      }),
+      { action: 'PROMPT_ABANDON', targetScreen: 'STORY_MODE' }
     );
 
     // Finished Story match exits cleanly without abandon modal

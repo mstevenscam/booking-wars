@@ -427,6 +427,127 @@ export function resolveStoryOpponentDisplay(params: {
   };
 }
 
+const NON_STORY_PLAYER_AVATAR_IDS = ['vicky-kao', 'matt-supervisor', 'megan-naylor'] as const;
+const NON_STORY_EXCLUDED_OPPONENT_IDS = new Set(['recruit-protagonist', 'matt-supervisor', 's5-studio-clash']);
+
+function hashMatchSeed(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Resolves player and computer opponent avatars for Battlefield matches:
+ * - Story Mode (QA-008): Player appears as the Story protagonist / Booking Centre clerk
+ *   (`recruit-protagonist`, using `/assets/story/recruit_default.svg` and registered clerk name)
+ *   rather than an arbitrary card from their deck; opponent is passed through for Story override.
+ * - Non-Story Mode: Player is always Vicky Kao, Matt, or Megan Naylor; opponent is a distinct
+ *   Story Mode opponent/boss avatar.
+ */
+export function resolveNonStoryMatchAvatars(params: {
+  matchId: string;
+  statePlayer: VisualGameState['player'];
+  stateOpponent: VisualGameState['opponent'];
+  isStoryMatch: boolean;
+  storyCampaignId?: string;
+  registry?: typeof campaignRegistry;
+}): {
+  playerAvatar: VisualGameState['player'];
+  opponentAvatar: VisualGameState['opponent'];
+} {
+  const {
+    matchId,
+    statePlayer,
+    stateOpponent,
+    isStoryMatch,
+    storyCampaignId,
+    registry = campaignRegistry,
+  } = params;
+  if (isStoryMatch) {
+    const storyCampaign =
+      (storyCampaignId ? registry.getById(storyCampaignId) : null) ||
+      registry.getById('fall-of-the-booking-centre');
+    const recruitChar = storyCampaign?.characters['recruit-protagonist'];
+    if (storyCampaign && recruitChar) {
+      const recruitResolved = resolveStoryUx2Portrait(storyCampaign.id, recruitChar);
+      const savedPlayerName = storyProgressService
+        .getCampaignProgress(storyCampaign.id)
+        ?.playerName?.trim();
+      return {
+        playerAvatar: {
+          ...statePlayer,
+          name: savedPlayerName || recruitChar.name,
+          title: recruitChar.title,
+          department: recruitChar.department,
+          portraitUrl: recruitResolved?.src?.trim() || statePlayer.portraitUrl,
+          avatarGradient: recruitResolved?.fallbackGradient || statePlayer.avatarGradient,
+        },
+        opponentAvatar: stateOpponent,
+      };
+    }
+    return { playerAvatar: statePlayer, opponentAvatar: stateOpponent };
+  }
+
+  const campaign = registry.getById('fall-of-the-booking-centre');
+  if (!campaign) {
+    return { playerAvatar: statePlayer, opponentAvatar: stateOpponent };
+  }
+
+  const playerCandidates = NON_STORY_PLAYER_AVATAR_IDS
+    .map((id) => campaign.characters[id])
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+  const chosenPlayerChar =
+    playerCandidates.length > 0
+      ? playerCandidates[hashMatchSeed(`${matchId || 'quick-play'}:player`) % playerCandidates.length]
+      : null;
+
+  const opponentCandidates = Object.values(campaign.characters).filter(
+    (c) =>
+      (c.role === 'OPPONENT' || c.role === 'BOSS') &&
+      !NON_STORY_EXCLUDED_OPPONENT_IDS.has(c.id) &&
+      c.id !== chosenPlayerChar?.id
+  );
+
+  const chosenOpponentChar =
+    opponentCandidates.length > 0
+      ? opponentCandidates[hashMatchSeed(`${matchId || 'quick-play'}:opponent`) % opponentCandidates.length]
+      : null;
+
+  const playerResolved = chosenPlayerChar
+    ? resolveStoryUx2Portrait(campaign.id, chosenPlayerChar)
+    : null;
+  const opponentResolved = chosenOpponentChar
+    ? resolveStoryUx2Portrait(campaign.id, chosenOpponentChar)
+    : null;
+
+  return {
+    playerAvatar: chosenPlayerChar
+      ? {
+          ...statePlayer,
+          name: chosenPlayerChar.name,
+          title: chosenPlayerChar.title,
+          department: chosenPlayerChar.department,
+          portraitUrl: playerResolved?.src?.trim() || statePlayer.portraitUrl,
+          avatarGradient: playerResolved?.fallbackGradient || statePlayer.avatarGradient,
+        }
+      : statePlayer,
+    opponentAvatar: chosenOpponentChar
+      ? {
+          ...stateOpponent,
+          name: chosenOpponentChar.name,
+          title: chosenOpponentChar.title,
+          department: chosenOpponentChar.department,
+          portraitUrl: opponentResolved?.src?.trim() || stateOpponent.portraitUrl,
+          avatarGradient: opponentResolved?.fallbackGradient || stateOpponent.avatarGradient,
+        }
+      : stateOpponent,
+  };
+}
+
 /**
  * Pure visibility predicate for Story Mode mid-match Abandon UI controls.
  * Ensures both the trigger button and confirmation dialog disappear immediately
@@ -483,6 +604,58 @@ const isWebGLAvailable = (): boolean => {
   }
 };
 
+export function isHandCardDropValid(params: {
+  card: GameViewCard;
+  targetKind: 'PLAYER_SLOT' | 'OPPONENT_SLOT';
+  slotIndex: number;
+  playerBattlefield: BattlefieldSlotView[];
+  shiftAvailable: number;
+  isActionPhase: boolean;
+  isPlayerTurn: boolean;
+  hasPendingDecision: boolean;
+  isMatchFinished: boolean;
+  isUnplayableInHand?: boolean;
+}): boolean {
+  const {
+    card,
+    targetKind,
+    slotIndex,
+    playerBattlefield,
+    shiftAvailable,
+    isActionPhase,
+    isPlayerTurn,
+    hasPendingDecision,
+    isMatchFinished,
+    isUnplayableInHand = false,
+  } = params;
+
+  if (
+    isMatchFinished ||
+    !isPlayerTurn ||
+    !isActionPhase ||
+    hasPendingDecision ||
+    shiftAvailable < card.shiftCost ||
+    isUnplayableInHand
+  ) {
+    return false;
+  }
+
+  if (card.cardType === 'INCIDENT' || card.cardType === 'POLICY') {
+    return true;
+  }
+
+  if (targetKind !== 'PLAYER_SLOT') {
+    return false;
+  }
+
+  const slot = playerBattlefield.find((s) => s.slotIndex === slotIndex);
+  if (card.cardType === 'EQUIPMENT') {
+    return Boolean(slot?.character) && (slot!.character!.attachments?.length || 0) < 2;
+  }
+
+  return !slot?.character;
+}
+
 export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   state,
   initialViewMode,
@@ -534,13 +707,27 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     [state.matchId, state.winner, storySession, storyOutcome]
   );
 
+  const nonStoryAvatars = useMemo(
+    () =>
+      resolveNonStoryMatchAvatars({
+        matchId: state.matchId,
+        statePlayer: state.player,
+        stateOpponent: state.opponent,
+        isStoryMatch: storyPresentation.isStoryMatch,
+        storyCampaignId: storyPresentation.isStoryMatch
+          ? storyPresentation.context.campaignId
+          : undefined,
+      }),
+    [state.matchId, state.player, state.opponent, storyPresentation]
+  );
+
   const storyOpponentDisplay = useMemo(
     () =>
       resolveStoryOpponentDisplay({
-        stateOpponent: state.opponent,
+        stateOpponent: nonStoryAvatars.opponentAvatar,
         storyPresentation,
       }),
-    [state.opponent, storyPresentation]
+    [nonStoryAvatars.opponentAvatar, storyPresentation]
   );
 
   const abandonUiState = resolveStoryAbandonUiState({
@@ -1009,12 +1196,6 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   }
                 : undefined
             );
-            if (playedPolicyCard) {
-              setAuthorizedCardEffect(playedPolicyCard);
-              setTimeout(() => {
-                setAuthorizedCardEffect((prev) => (prev?.id === playedPolicyCard.id ? null : prev));
-              }, stepTiming.aiSpellBannerMs);
-            }
             holdAIActionLock(stepTiming.aiSpellHoldMs);
           } else {
             aiConsecutiveFailuresRef.current++;
@@ -1302,12 +1483,36 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   const [arrowEnd, setArrowEnd] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isOverValidTarget, setIsOverValidTarget] = useState(false);
 
+  // Drag-to-play hand card targeting arrow state
+  const [aimingHandCardId, setAimingHandCardId] = useState<string | null>(null);
+  const [playArrowStart, setPlayArrowStart] = useState<{ x: number; y: number } | null>(null);
+  const [playArrowEnd, setPlayArrowEnd] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPlayArrowOverValidTarget, setIsPlayArrowOverValidTarget] = useState(false);
+  const playPointerDownPosRef = useRef<{ x: number; y: number } | null>(null);
+  const playPointerMoveRafRef = useRef<number | null>(null);
+  const handleCardDropOnSlotRef = useRef<(slotIndex: number, cardIdFromDrag?: string) => void>(() => {});
+  const handleCastSpellCardRef = useRef<(card: GameViewCard, targetInstanceId?: string) => void>(() => {});
+  const handleQueueHandCardRef = useRef<(cardId: string, queueDuration?: number) => void>(() => {});
+  const [isQueueDropHoverValid, setIsQueueDropHoverValid] = useState(false);
+
   // Animation and feedback state
   const [animatingAttackerSlot, setAnimatingAttackerSlot] = useState<number | null>(null);
   const [impactedSlotKey, setImpactedSlotKey] = useState<string | null>(null);
   const [damagePopups, setDamagePopups] = useState<DamagePopup[]>([]);
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
-  const [phaseBannerText, setPhaseBannerText] = useState<string | null>(null);
+  const [startShiftGlow, setStartShiftGlow] = useState(false);
+  const [shiftPointsGlow, setShiftPointsGlow] = useState(false);
+  const [shiftWarningMessage, setShiftWarningMessage] = useState<string | null>(null);
+  const [shiftWarningSeq, setShiftWarningSeq] = useState(0);
+  const [newlyDrawnCardIds, setNewlyDrawnCardIds] = useState<Set<string>>(new Set());
+  const [queueDispatching, setQueueDispatching] = useState(false);
+  const [queueArrivedSlotKeys, setQueueArrivedSlotKeys] = useState<Set<string>>(new Set());
+  const startShiftGlowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shiftPointsGlowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shiftWarningTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const newlyDrawnCardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueDispatchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const queueArrivalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showCombatLog, setShowCombatLog] = useState(false);
   const [showSimDrawer, setShowSimDrawer] = useState(false);
 
@@ -1397,7 +1602,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     const stepTiming = timingRef.current;
     audioManager.playAbilityCue('ABILITY_CABLE_STASH', 'OverTime Draw', `otd-${side}`);
     const targetKey = side === 'PLAYER' ? 'player-supervisor' : 'opp-supervisor';
-    const actorName = side === 'OPPONENT' ? (storyOpponentDisplay.opponentPlayer.name || 'Opponent') : (state.player.name || 'You');
+    const actorName = side === 'OPPONENT' ? (storyOpponentDisplay.opponentPlayer.name || 'Opponent') : (nonStoryAvatars.playerAvatar.name || 'You');
     setOvertimeDrawAnim({ side, actorName, active: true });
     addDamagePopup(targetKey, 'OverTime Draw: −2 Shift · +1 Card', 'buf');
     clearTrackedTimeout(overtimeDrawTimerRef.current);
@@ -1437,6 +1642,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       setInspectedCard(null);
       setIsAimingAttack(false);
       setArrowStart(null);
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      playPointerDownPosRef.current = null;
       setIsOverValidTarget(false);
       setAnimatingAttackerSlot(null);
       attackSeqRef.current++;
@@ -1447,7 +1656,24 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       setImpactedSlotKey(null);
       setDamagePopups([]);
       setFeedbackMessage(null);
-      setPhaseBannerText(null);
+      setStartShiftGlow(false);
+      setShiftPointsGlow(false);
+      setShiftWarningMessage(null);
+      setNewlyDrawnCardIds(new Set());
+      setQueueDispatching(false);
+      setQueueArrivedSlotKeys(new Set());
+      clearTrackedTimeout(startShiftGlowTimerRef.current);
+      startShiftGlowTimerRef.current = null;
+      clearTrackedTimeout(shiftPointsGlowTimerRef.current);
+      shiftPointsGlowTimerRef.current = null;
+      clearTrackedTimeout(shiftWarningTimerRef.current);
+      shiftWarningTimerRef.current = null;
+      clearTrackedTimeout(newlyDrawnCardTimerRef.current);
+      newlyDrawnCardTimerRef.current = null;
+      clearTrackedTimeout(queueDispatchTimerRef.current);
+      queueDispatchTimerRef.current = null;
+      clearTrackedTimeout(queueArrivalTimerRef.current);
+      queueArrivalTimerRef.current = null;
       setIsBoardShuddering(false);
       setImpactBurst(null);
       setAuthorizedCardEffect(null);
@@ -1546,7 +1772,21 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         );
       });
       const newIds = new Set(freshTriggers.map((t) => t.id));
-      setActiveAbilityCues((prevCues) => [...prevCues, ...freshTriggers].slice(-4));
+      setActiveAbilityCues((prevCues) => {
+        const merged = [...prevCues];
+        for (const trig of freshTriggers) {
+          const sig = `${trig.ownerSide}|${trig.instanceId ?? trig.slotIndex ?? 'global'}|${trig.abilityName}|${trig.summaryText ?? ''}`;
+          const alreadyActive = merged.some(
+            (existing) =>
+              existing.id === trig.id ||
+              `${existing.ownerSide}|${existing.instanceId ?? existing.slotIndex ?? 'global'}|${existing.abilityName}|${existing.summaryText ?? ''}` === sig
+          );
+          if (!alreadyActive) {
+            merged.push(trig);
+          }
+        }
+        return merged.slice(-4);
+      });
       setTimeout(() => {
         setActiveAbilityCues((prevCues) => prevCues.filter((c) => !newIds.has(c.id)));
       }, activeTiming.abilityCueTtlMs);
@@ -1557,6 +1797,40 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       audioManager.playMatchOutcome(state.winner === 'PLAYER' ? 'VICTORY' : 'DEFEAT', 'match-outcome');
     } else if (prev.activePlayerSide !== state.activePlayerSide && !state.isMatchFinished) {
       audioManager.playTurnStart(`turn-${state.turnNumber}-${state.activePlayerSide}`);
+    }
+
+    // Visual phase transition glows (replaces Phase 1–5 popup banners)
+    if (!state.isMatchFinished && state.activePlayerSide === 'PLAYER') {
+      const phaseChanged = prev.activePhase !== state.activePhase || prev.activePlayerSide !== state.activePlayerSide;
+      if (phaseChanged && state.activePhase === 'SHIFT_START') {
+        clearTrackedTimeout(startShiftGlowTimerRef.current);
+        setStartShiftGlow(true);
+        startShiftGlowTimerRef.current = setTimeout(() => {
+          startShiftGlowTimerRef.current = null;
+          setStartShiftGlow(false);
+        }, 2500);
+      }
+      if (
+        (phaseChanged && state.activePhase === 'SHIFT_BUDGETING') ||
+        state.player.shiftAvailable > prev.player.shiftAvailable
+      ) {
+        clearTrackedTimeout(shiftPointsGlowTimerRef.current);
+        setShiftPointsGlow(true);
+        shiftPointsGlowTimerRef.current = setTimeout(() => {
+          shiftPointsGlowTimerRef.current = null;
+          setShiftPointsGlow(false);
+        }, 1000);
+      }
+      const prevHandIds = new Set(prev.player.hand.map((c) => c.id));
+      const addedCards = state.player.hand.filter((c) => !prevHandIds.has(c.id));
+      if (addedCards.length > 0) {
+        clearTrackedTimeout(newlyDrawnCardTimerRef.current);
+        setNewlyDrawnCardIds(new Set(addedCards.map((c) => c.id)));
+        newlyDrawnCardTimerRef.current = setTimeout(() => {
+          newlyDrawnCardTimerRef.current = null;
+          setNewlyDrawnCardIds(new Set());
+        }, 1000);
+      }
     }
 
     // Phase 1: Authoritative combat impact resolution (fires on exact strike contact frame)
@@ -1755,6 +2029,57 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         break;
       }
     }
+
+    // Queue Arrival (Option 2): Pulse queue rail and materialize/drop-in cards arriving onto battlefield slots
+    const currentQueueIds = new Set(state.queue.map((t) => t.id));
+    const departedTickets = prev.queue.filter((t) => !currentQueueIds.has(t.id));
+    if (departedTickets.length > 0) {
+      const arrivedKeys: string[] = [];
+      const checkSideArrivals = (
+        prevSlots: BattlefieldSlotView[],
+        currSlots: BattlefieldSlotView[],
+        keyPrefix: 'player' | 'opp',
+        ownerSide: 'PLAYER' | 'OPPONENT'
+      ) => {
+        const sideDeparted = departedTickets.filter((t) => t.owner === ownerSide);
+        if (sideDeparted.length === 0) return;
+        for (const currSlot of currSlots) {
+          if (!currSlot.character) continue;
+          const prevSlot = prevSlots.find((s) => s.slotIndex === currSlot.slotIndex);
+          const wasPresent = prevSlot?.character?.id === currSlot.character.id;
+          if (!wasPresent) {
+            const matched = sideDeparted.some(
+              (t) =>
+                t.card.id === currSlot.character!.id ||
+                t.card.templateId === currSlot.character!.templateId
+            );
+            if (matched) {
+              arrivedKeys.push(`${keyPrefix}-${currSlot.slotIndex}`);
+            }
+          }
+        }
+      };
+
+      checkSideArrivals(prev.player.battlefield, state.player.battlefield, 'player', 'PLAYER');
+      checkSideArrivals(prev.opponent.battlefield, state.opponent.battlefield, 'opp', 'OPPONENT');
+
+      clearTrackedTimeout(queueDispatchTimerRef.current);
+      setQueueDispatching(true);
+      queueDispatchTimerRef.current = setTimeout(() => {
+        queueDispatchTimerRef.current = null;
+        setQueueDispatching(false);
+      }, 580);
+
+      if (arrivedKeys.length > 0) {
+        audioManager.playCardLanding(2, `queue-arrive-${arrivedKeys.join(',')}-${state.turnNumber}`);
+        clearTrackedTimeout(queueArrivalTimerRef.current);
+        setQueueArrivedSlotKeys(new Set(arrivedKeys));
+        queueArrivalTimerRef.current = setTimeout(() => {
+          queueArrivalTimerRef.current = null;
+          setQueueArrivedSlotKeys(new Set());
+        }, 650);
+      }
+    }
   }, [state]);
 
   const selectedHandCard = state.player.hand.find(c => c.id === selectedHandCardId) || null;
@@ -1772,9 +2097,26 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   );
   const canAttackerStrikeHero = Boolean(selectedAttackerCard && selectedAttackerCard.canAttackHero !== false);
 
+  const feedbackTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
   const showToast = (msg: string) => {
+    clearTrackedTimeout(feedbackTimerRef.current);
     setFeedbackMessage(msg);
-    setTimeout(() => setFeedbackMessage(null), 3000);
+    feedbackTimerRef.current = setTimeout(() => {
+      feedbackTimerRef.current = null;
+      setFeedbackMessage(null);
+    }, 2000);
+  };
+
+  const triggerInsufficientShiftWarning = (requiredCost?: number) => {
+    clearTrackedTimeout(shiftWarningTimerRef.current);
+    setShiftWarningMessage(
+      typeof requiredCost === 'number' ? `Need ${requiredCost} Shift` : 'Not enough Shift'
+    );
+    setShiftWarningSeq((prev) => prev + 1);
+    shiftWarningTimerRef.current = setTimeout(() => {
+      shiftWarningTimerRef.current = null;
+      setShiftWarningMessage(null);
+    }, 1800);
   };
 
   const addDamagePopup = (
@@ -1848,15 +2190,16 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         );
         setIsAimingAttack(false);
         setArrowStart(null);
+        setIsOverValidTarget(false);
+        aimTapCompletedAtRef.current = Date.now();
         if (isTap) {
-          aimTapCompletedAtRef.current = Date.now();
           if (wasAlreadySelectedBeforeAimRef.current) {
             setSelectedAttackerSlot(null);
           } else if (selectedAttackerCard) {
             showToast(`Selected ${selectedAttackerCard.name}. Drag or tap an enemy target!`);
           }
         } else {
-          // Dragged and released over empty board -> cancel selection
+          // Dragged and released over empty board or own card -> cancel selection
           setSelectedAttackerSlot(null);
         }
       }
@@ -1870,6 +2213,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       aimPointerDownPosRef.current = null;
       setIsAimingAttack(false);
       setArrowStart(null);
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      playPointerDownPosRef.current = null;
       setSelectedAttackerSlot(null);
     };
 
@@ -1888,6 +2235,272 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     };
   }, [isAimingAttack, opponentHasGuards, attackerHasInfiltration, canAttackerStrikeHero, state.opponent.battlefield, selectedAttackerSlot, selectedAttackerCard, isActionPhase]);
 
+  // Unified Pointer Drag-to-Play: Green arrow when slot is available, red when unavailable
+  useEffect(() => {
+    if (!aimingHandCardId) return;
+    const aimingCard = state.player.hand.find((c) => c.id === aimingHandCardId);
+    if (!aimingCard) {
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      setDragOverSlotIndex(null);
+      return;
+    }
+
+    const handleCardPointerMove = (e: PointerEvent) => {
+      const nextX = e.clientX;
+      const nextY = e.clientY;
+      if (playPointerMoveRafRef.current === null && typeof window !== 'undefined') {
+        playPointerMoveRafRef.current = window.requestAnimationFrame(() => {
+          playPointerMoveRafRef.current = null;
+          setPlayArrowEnd({ x: nextX, y: nextY });
+        });
+      }
+
+      const elem = document.elementFromPoint(nextX, nextY);
+      const playerSlotElem = elem?.closest('[data-player-slot]');
+      const opponentSlotElem = elem?.closest('[data-opponent-slot]');
+      const queueDropElem = elem?.closest('[data-queue-drop-zone]');
+
+      if (queueDropElem) {
+        const queueCost = Math.max(0, aimingCard.shiftCost - (aimingCard.deployTax ?? 0) - 1);
+        const playerQueueCount = state.queue.filter((t) => t.owner === 'PLAYER').length;
+        const validQueue = Boolean(
+          onQueueCard &&
+          isActionPhase &&
+          state.activePlayerSide === 'PLAYER' &&
+          !state.pendingDecision &&
+          !state.isMatchFinished &&
+          playerQueueCount < 3 &&
+          state.player.shiftAvailable >= queueCost
+        );
+        setIsPlayArrowOverValidTarget(validQueue);
+        setIsQueueDropHoverValid(validQueue);
+        setDragOverSlotIndex(null);
+      } else if (playerSlotElem) {
+        setIsQueueDropHoverValid(false);
+        const slotIdx = Number(playerSlotElem.getAttribute('data-player-slot'));
+        const valid = isHandCardDropValid({
+          card: aimingCard,
+          targetKind: 'PLAYER_SLOT',
+          slotIndex: slotIdx,
+          playerBattlefield: state.player.battlefield,
+          shiftAvailable: state.player.shiftAvailable,
+          isActionPhase,
+          isPlayerTurn: state.activePlayerSide === 'PLAYER',
+          hasPendingDecision: Boolean(state.pendingDecision),
+          isMatchFinished: Boolean(state.isMatchFinished),
+          isUnplayableInHand: (state.unplayableHandCardIds || []).includes(aimingCard.id),
+        });
+        setIsPlayArrowOverValidTarget(valid);
+        setDragOverSlotIndex(valid ? slotIdx : null);
+      } else if (opponentSlotElem) {
+        setIsQueueDropHoverValid(false);
+        const slotIdx = Number(opponentSlotElem.getAttribute('data-opponent-slot'));
+        const valid = isHandCardDropValid({
+          card: aimingCard,
+          targetKind: 'OPPONENT_SLOT',
+          slotIndex: slotIdx,
+          playerBattlefield: state.player.battlefield,
+          shiftAvailable: state.player.shiftAvailable,
+          isActionPhase,
+          isPlayerTurn: state.activePlayerSide === 'PLAYER',
+          hasPendingDecision: Boolean(state.pendingDecision),
+          isMatchFinished: Boolean(state.isMatchFinished),
+          isUnplayableInHand: (state.unplayableHandCardIds || []).includes(aimingCard.id),
+        });
+        setIsPlayArrowOverValidTarget(valid);
+        setDragOverSlotIndex(null);
+      } else if (
+        elem?.closest('[data-battlefield-drop-zone]') &&
+        (aimingCard.cardType === 'INCIDENT' || aimingCard.cardType === 'POLICY')
+      ) {
+        setIsQueueDropHoverValid(false);
+        const validSpellDrop =
+          isActionPhase &&
+          state.activePlayerSide === 'PLAYER' &&
+          !state.pendingDecision &&
+          !state.isMatchFinished &&
+          state.player.shiftAvailable >= aimingCard.shiftCost &&
+          !(state.unplayableHandCardIds || []).includes(aimingCard.id);
+        setIsPlayArrowOverValidTarget(validSpellDrop);
+        setDragOverSlotIndex(null);
+      } else {
+        setIsQueueDropHoverValid(false);
+        setIsPlayArrowOverValidTarget(false);
+        setDragOverSlotIndex(null);
+      }
+    };
+
+    const handleCardPointerUp = (e: PointerEvent) => {
+      if (playPointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(playPointerMoveRafRef.current);
+        playPointerMoveRafRef.current = null;
+      }
+      const startPos = playPointerDownPosRef.current;
+      playPointerDownPosRef.current = null;
+      const isTap = Boolean(
+        startPos &&
+        ((e.clientX - startPos.x) ** 2 + (e.clientY - startPos.y) ** 2) < 36
+      );
+
+      if (!isTap) {
+        const elem = document.elementFromPoint(e.clientX, e.clientY);
+        const queueDropElem = elem?.closest('[data-queue-drop-zone]');
+        const playerSlotElem = elem?.closest('[data-player-slot]');
+        const opponentSlotElem = elem?.closest('[data-opponent-slot]');
+        if (queueDropElem) {
+          handleQueueHandCardRef.current(aimingCard.id, 1);
+        } else if (playerSlotElem) {
+          const slotIdx = Number(playerSlotElem.getAttribute('data-player-slot'));
+          handleCardDropOnSlotRef.current(slotIdx, aimingCard.id);
+        } else if (
+          opponentSlotElem &&
+          (aimingCard.cardType === 'INCIDENT' || aimingCard.cardType === 'POLICY')
+        ) {
+          const slotIdx = Number(opponentSlotElem.getAttribute('data-opponent-slot'));
+          const oppSlot = state.opponent.battlefield.find((s) => s.slotIndex === slotIdx);
+          handleCastSpellCardRef.current(aimingCard, oppSlot?.character?.id);
+        } else if (
+          elem?.closest('[data-battlefield-drop-zone]') &&
+          (aimingCard.cardType === 'INCIDENT' || aimingCard.cardType === 'POLICY')
+        ) {
+          handleCastSpellCardRef.current(aimingCard);
+        }
+      }
+
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      setIsQueueDropHoverValid(false);
+      setDragOverSlotIndex(null);
+    };
+
+    const handleCardPointerCancel = () => {
+      if (playPointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(playPointerMoveRafRef.current);
+        playPointerMoveRafRef.current = null;
+      }
+      playPointerDownPosRef.current = null;
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      setIsQueueDropHoverValid(false);
+      setDragOverSlotIndex(null);
+    };
+
+    window.addEventListener('pointermove', handleCardPointerMove);
+    window.addEventListener('pointerup', handleCardPointerUp);
+    window.addEventListener('pointercancel', handleCardPointerCancel);
+
+    return () => {
+      if (playPointerMoveRafRef.current !== null && typeof window !== 'undefined') {
+        window.cancelAnimationFrame(playPointerMoveRafRef.current);
+        playPointerMoveRafRef.current = null;
+      }
+      window.removeEventListener('pointermove', handleCardPointerMove);
+      window.removeEventListener('pointerup', handleCardPointerUp);
+      window.removeEventListener('pointercancel', handleCardPointerCancel);
+    };
+  }, [
+    aimingHandCardId,
+    state.player.hand,
+    state.player.battlefield,
+    state.player.shiftAvailable,
+    state.opponent.battlefield,
+    state.activePlayerSide,
+    state.pendingDecision,
+    state.isMatchFinished,
+    isActionPhase,
+    state.unplayableHandCardIds,
+    state.queue,
+    onQueueCard,
+  ]);
+
+  const clearAttackSelection = () => {
+    setIsAimingAttack(false);
+    setArrowStart(null);
+    setIsOverValidTarget(false);
+    setSelectedAttackerSlot(null);
+  };
+
+  // Deselect a selected hand card when clicking anywhere outside the card and its valid play targets
+  useEffect(() => {
+    if (!selectedHandCardId || aimingHandCardId) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      const target = e.target as HTMLElement | null;
+      if (!target) {
+        setSelectedHandCardId(null);
+        return;
+      }
+      // Keep selection when interacting with any hand card, the Booking Queue, or an open modal dialog
+      if (
+        target.closest('[data-testid^="hand-card-"]') ||
+        target.closest('[data-queue-drop-zone]') ||
+        target.closest('[role="dialog"]')
+      ) {
+        return;
+      }
+      // Keep selection when clicking a valid click-to-play target for the selected card type
+      const cardType = selectedHandCard?.cardType;
+      if (
+        (cardType === 'CHARACTER' || cardType === 'EQUIPMENT') &&
+        target.closest('[data-player-slot]')
+      ) {
+        return;
+      }
+      if (
+        (cardType === 'INCIDENT' || cardType === 'POLICY') &&
+        (target.closest('[data-player-slot]') ||
+          target.closest('[data-opponent-slot]') ||
+          target.closest('[data-opponent-hero]') ||
+          target.closest('[data-player-hero]'))
+      ) {
+        return;
+      }
+      setSelectedHandCardId(null);
+    };
+    window.addEventListener('pointerdown', handleOutsidePointerDown);
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown);
+    };
+  }, [selectedHandCardId, aimingHandCardId, selectedHandCard?.cardType]);
+
+  // Auto-clear attacker selection whenever turn/phase leaves player's action phase or attacker becomes exhausted/gone
+  useEffect(() => {
+    if (selectedAttackerSlot === null && !isAimingAttack) return;
+    const currentAttacker =
+      selectedAttackerSlot !== null
+        ? state.player.battlefield.find((s) => s.slotIndex === selectedAttackerSlot)?.character ?? null
+        : null;
+    if (
+      state.isMatchFinished ||
+      state.activePlayerSide !== 'PLAYER' ||
+      !isActionPhase ||
+      (selectedAttackerSlot !== null && (!currentAttacker || currentAttacker.isExhausted))
+    ) {
+      clearAttackSelection();
+    }
+  }, [
+    selectedAttackerSlot,
+    isAimingAttack,
+    state.isMatchFinished,
+    state.activePlayerSide,
+    state.player.battlefield,
+    isActionPhase,
+  ]);
+
+  const handleStartCardPlayAim = (card: GameViewCard, e: React.PointerEvent) => {
+    if (state.isMatchFinished || isAimingAttack) return;
+    clearAttackSelection();
+    playPointerDownPosRef.current = { x: e.clientX, y: e.clientY };
+    setAimingHandCardId(card.id);
+    setPlayArrowStart({ x: e.clientX, y: e.clientY });
+    setPlayArrowEnd({ x: e.clientX, y: e.clientY });
+    setIsPlayArrowOverValidTarget(false);
+  };
+
   // Initiate attack aiming from player minion (Pointer event)
   const handleStartAttackAim = (slotIndex: number, e: React.PointerEvent) => {
     if (state.isMatchFinished) return;
@@ -1905,7 +2518,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       return;
     }
     const slot = state.player.battlefield.find(s => s.slotIndex === slotIndex);
-    if (!slot?.character || slot.character.isExhausted) return;
+    if (!slot?.character || slot.character.isExhausted) {
+      clearAttackSelection();
+      return;
+    }
 
     wasAlreadySelectedBeforeAimRef.current = selectedAttackerSlot === slotIndex;
     aimPointerDownPosRef.current = { x: e.clientX, y: e.clientY };
@@ -1920,8 +2536,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   const handleAttackOpponentMinion = (targetSlotIndex: number) => {
     if (state.isMatchFinished) return;
     const now = Date.now();
-    // Guard against duplicate execution from pointerup followed by synthetic click
     if (now - lastAttackTimestampRef.current < 450) {
+      clearAttackSelection();
       return;
     }
 
@@ -1953,35 +2569,32 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     }
     if (!isActionPhase) {
       showToast('Attacks can only be declared during the Operational Action phase.');
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
       return;
     }
 
     const targetSlot = state.opponent.battlefield.find(s => s.slotIndex === targetSlotIndex);
     if (!targetSlot?.character) {
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
       return;
     }
 
     if (opponentHasGuards && !attackerHasInfiltration && !targetSlot.character.isGuard) {
       showToast('Front Desk Guard active! You must engage the Guard first.');
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
       return;
     }
 
     const attackerCard = state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character;
     const defenderCard = targetSlot.character;
-    if (!attackerCard) {
-      setIsAimingAttack(false);
-      setArrowStart(null);
+    if (!attackerCard || attackerCard.isExhausted) {
+      clearAttackSelection();
       return;
     }
 
     // Guard against overlapping player attacks while a strike sequence is in flight
     if (isPlayerAttackAnimatingRef.current) {
+      clearAttackSelection();
       return;
     }
 
@@ -1994,9 +2607,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     const targetKey = `opp-${targetSlotIndex}`;
     const isHeavyPlayerAttacker = Boolean((attackerCard.shiftCost ?? 2) >= 6 || attackerCard.isSupervisor);
 
-    setIsAimingAttack(false);
-    setArrowStart(null);
-    setSelectedAttackerSlot(null);
+    clearAttackSelection();
 
     // Stage 1: Preparation (brief anticipation lift before strike; state NOT mutated yet)
     audioManager.playAttack('INITIATE', `p-atk-init-${currentAttackerSlot}-${targetSlotIndex}`, { heavy: isHeavyPlayerAttacker });
@@ -2097,31 +2708,32 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     }
     if (!isActionPhase) {
       showToast('Direct strikes can only be declared during the Operational Action phase.');
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
       return;
     }
     if (opponentHasGuards && !attackerHasInfiltration) {
       showToast('Front Desk Guard is blocking direct access to the Supervisor desk!');
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
       return;
     }
 
     const attackerCard = state.player.battlefield.find(s => s.slotIndex === selectedAttackerSlot)?.character;
-    if (!attackerCard) {
-      setIsAimingAttack(false);
-      setArrowStart(null);
+    if (!attackerCard || attackerCard.isExhausted) {
+      clearAttackSelection();
       return;
     }
     if (attackerCard.canAttackHero === false) {
       showToast('Rush characters can only attack opposing units on their deploy turn!');
-      setIsAimingAttack(false);
-      setArrowStart(null);
+      clearAttackSelection();
+      setAimingHandCardId(null);
+      setPlayArrowStart(null);
+      setIsPlayArrowOverValidTarget(false);
+      playPointerDownPosRef.current = null;
       return;
     }
 
     if (isPlayerAttackAnimatingRef.current) {
+      clearAttackSelection();
       return;
     }
 
@@ -2134,9 +2746,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     const targetKey = 'opp-supervisor';
     const isHeavyHeroAttacker = Boolean((attackerCard.shiftCost ?? 2) >= 6 || attackerCard.isSupervisor);
 
-    setIsAimingAttack(false);
-    setArrowStart(null);
-    setSelectedAttackerSlot(null);
+    clearAttackSelection();
 
     // Stage 1: Preparation
     audioManager.playAttack('INITIATE', `p-atk-hero-init-${currentAttackerSlot}`, { heavy: isHeavyHeroAttacker });
@@ -2185,7 +2795,6 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         showToast('Action rejected: Direct strike could not be completed.');
         return;
       }
-      showToast('Direct strike registered on Player Health!');
       setAttackChoreography((prev) =>
         prev && prev.side === 'PLAYER' && prev.attackerSlot === currentAttackerSlot
           ? { ...prev, phase: 'RECOVERY' }
@@ -2260,7 +2869,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         return;
       }
       if (state.player.shiftAvailable < card.shiftCost) {
-        showToast('Insufficient Shift points to equip this item!');
+        triggerInsufficientShiftWarning(card.shiftCost);
         return;
       }
       const success = onPlayCard(card.id, slotIndex, slot.character.id);
@@ -2282,6 +2891,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     }
 
     const cardToDeploy = card;
+    if (state.player.shiftAvailable < cardToDeploy.shiftCost) {
+      triggerInsufficientShiftWarning(cardToDeploy.shiftCost);
+      return;
+    }
     const success = onPlayCard(cardToDeploy.id, slotIndex);
     if (success) {
       audioManager.playCardLanding(cardToDeploy.shiftCost, `p-play-${cardToDeploy.id}`, {
@@ -2297,7 +2910,6 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           prev?.slotIndex === slotIndex && prev?.isPlayer === true ? null : prev
         );
       }, timingRef.current.summonRevealMs);
-      showToast(`Deployed ${cardToDeploy.name} to ${POSITION_NAMES[slotIndex]}!`);
       setSelectedHandCardId(null);
       setDragOverSlotIndex(null);
     } else {
@@ -2305,6 +2917,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       // Retain selectedHandCardId so player does not lose their selection
     }
   };
+  handleCardDropOnSlotRef.current = handleCardDropOnSlot;
 
   // Play Spell / Incident / Policy directly (E-4, E-6, E-7, E-8, E-9)
   const handleCastSpellCard = (card: GameViewCard, preferredTargetId?: string) => {
@@ -2322,7 +2935,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       return;
     }
     if (state.player.shiftAvailable < card.shiftCost) {
-      showToast('Insufficient Shift points to authorize this action!');
+      triggerInsufficientShiftWarning(card.shiftCost);
       return;
     }
     const success = onPlayCard(card.id, 0, preferredTargetId);
@@ -2344,21 +2957,76 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       }
       setSelectedHandCardId(null);
       setSelectedAttackerSlot(null);
-      setAuthorizedCardEffect(card);
-      setTimeout(() => {
-        setAuthorizedCardEffect((prev) => (prev?.id === card.id ? null : prev));
-      }, timingRef.current.aiSpellBannerMs);
+      if (card.cardType !== 'POLICY') {
+        setAuthorizedCardEffect(card);
+        setTimeout(() => {
+          setAuthorizedCardEffect((prev) => (prev?.id === card.id ? null : prev));
+        }, timingRef.current.aiSpellBannerMs);
+      }
       // E-9: If the player clicked or dragged directly onto a target character, resolve the pending target immediately
       if (preferredTargetId && onResolvePendingDecision) {
         onResolvePendingDecision(preferredTargetId);
       }
-      showToast(`Authorized ${card.name}!`);
     } else {
       showToast(`Cannot authorize ${card.name}: Requires a valid legal target on the battlefield or sufficient Shift.`);
     }
   };
 
+  // Deliberate Play / Deploy / Equip action triggered from the selected hand card's action pill
+  const handlePlaySelectedHandCard = (card: GameViewCard) => {
+    if (state.isMatchFinished) return;
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
+      return;
+    }
+    if (state.pendingDecision) {
+      showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    if (!isActionPhase) {
+      showToast('Cards can only be played during the Operational Action phase.');
+      return;
+    }
+    if (state.player.shiftAvailable < card.shiftCost) {
+      triggerInsufficientShiftWarning(card.shiftCost);
+      return;
+    }
+    if (card.cardType === 'CHARACTER') {
+      const openSlot = state.player.battlefield.find((s) => s.character === null);
+      if (!openSlot) {
+        showToast('All friendly bays are full.');
+        return;
+      }
+      handleCardDropOnSlot(openSlot.slotIndex, card.id);
+      return;
+    }
+    if (card.cardType === 'EQUIPMENT') {
+      const eligibleHosts = state.player.battlefield.filter(
+        (s) => s.character !== null && (s.character.attachments?.length || 0) < 2
+      );
+      if (eligibleHosts.length === 0) {
+        showToast('Requires a friendly Work Study with an open gear slot.');
+        return;
+      }
+      if (eligibleHosts.length === 1) {
+        const host = eligibleHosts[0];
+        const success = onPlayCard(card.id, host.slotIndex, host.character!.id);
+        if (success) {
+          triggerEquipVisual(`player-${host.slotIndex}`, card);
+          setSelectedHandCardId(null);
+        } else {
+          showToast('Action rejected: Could not attach equipment.');
+        }
+        return;
+      }
+      showToast('Select a highlighted Work Study or drag to equip.');
+      return;
+    }
+    handleCastSpellCard(card);
+  };
+
   // E-20: Submit a hand card to the Booking Queue (1-turn reservation with Shift discount)
+  handleCastSpellCardRef.current = handleCastSpellCard;
   const handleQueueHandCard = (cardId: string, queueDuration: number = 1) => {
     if (state.isMatchFinished) return;
     if (state.activePlayerSide !== 'PLAYER') {
@@ -2379,15 +3047,20 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     }
     const card = state.player.hand.find(c => c.id === cardId);
     if (!card) return;
+    const queueCost = Math.max(0, card.shiftCost - (card.deployTax ?? 0) - 1);
+    if (state.player.shiftAvailable < queueCost) {
+      triggerInsufficientShiftWarning(queueCost);
+      return;
+    }
     const queued = onQueueCard(card.id, queueDuration);
     if (queued) {
       setSelectedHandCardId(null);
       setSelectedAttackerSlot(null);
-      showToast(`Reserved ${card.name} in Booking Queue (${queueDuration} turn)!`);
     } else {
-      showToast(`Could not reserve ${card.name}: Check Shift balance or queue capacity (max 3).`);
+      showToast(`Queue full (max 3) or unable to reserve ${card.name}.`);
     }
   };
+  handleQueueHandCardRef.current = handleQueueHandCard;
 
   // Workstream G: Engine-computed hand cards with 0 legal targets (authoritative prevalidation from engine)
   const unplayableHandCardIds = useMemo(
@@ -2414,23 +3087,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       showToast(`Action required: Please select a target for ${state.pendingDecision.sourceCardName} before advancing.`);
       return;
     }
-    const banners: Record<TurnPhase, string> = {
-      SHIFT_START: 'PHASE 1: SHIFT START — Units ready, queue ticks down.',
-      SHIFT_BUDGETING: 'PHASE 2: SHIFT BUDGETING — Shift points refilled.',
-      ADMINISTRATIVE_DRAW: 'PHASE 3: ADMIN DRAW — Shift card drawn to hand.',
-      OPERATIONAL_ACTION: 'PHASE 4: OPERATIONAL ACTION — Deploy, cast & declare attacks.',
-      CLOCK_OUT: 'PHASE 5: CLOCK OUT — Buffs expire; shift ends.'
-    };
-    const phases: TurnPhase[] = [
-      'SHIFT_START',
-      'SHIFT_BUDGETING',
-      'ADMINISTRATIVE_DRAW',
-      'OPERATIONAL_ACTION',
-      'CLOCK_OUT'
-    ];
-    const nextPhase = phases[(phases.indexOf(state.activePhase) + 1) % phases.length];
-    setPhaseBannerText(banners[nextPhase]);
-    setTimeout(() => setPhaseBannerText(null), 2500);
+    clearAttackSelection();
     onAdvancePhase();
   };
 
@@ -2452,10 +3109,6 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           audioManager.playEquipmentAttach(`equip-3d-${cardId}`, cardCtx);
         } else if (handCard.cardType === 'POLICY') {
           audioManager.playPolicy(`pol-3d-${cardId}`, cardCtx);
-          setAuthorizedCardEffect(handCard);
-          setTimeout(() => {
-            setAuthorizedCardEffect((prev) => (prev?.id === handCard.id ? null : prev));
-          }, timingRef.current.aiSpellBannerMs);
         } else if (handCard.cardType === 'INCIDENT') {
           audioManager.playIncident(`spell-3d-${cardId}`, cardCtx);
           setAuthorizedCardEffect(handCard);
@@ -2661,6 +3314,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           {/* Legacy responsive clamp tokens retained for regression compatibility: min-h-[96px] sm:min-h-[110px] md:min-h-[125px] lg:min-h-[135px] */}
           <div
             data-tutorial-target="battlefield-board"
+            data-battlefield-drop-zone="true"
             className={`w-full hearthstone-play-mat counter-mat-opponent counter-mat-player ${active2DBackground ? active2DBackground.matTreatmentClass : ''} p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner`}
           >
             <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5">
@@ -2702,7 +3356,18 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 }}
               >
                 {state.opponent.battlefield.map((slot) => {
-                  const isTargetable = selectedAttackerSlot !== null && slot.character !== null && isActionPhase && (!opponentHasGuards || attackerHasInfiltration || slot.character.isGuard);
+                  const hasReadySelectedAttacker = Boolean(
+                    state.activePlayerSide === 'PLAYER' &&
+                    isActionPhase &&
+                    !state.isMatchFinished &&
+                    selectedAttackerSlot !== null &&
+                    selectedAttackerCard &&
+                    !selectedAttackerCard.isExhausted
+                  );
+                  const isTargetable =
+                    hasReadySelectedAttacker &&
+                    slot.character !== null &&
+                    (!opponentHasGuards || attackerHasInfiltration || slot.character.isGuard);
                   const slotKey = `opp-${slot.slotIndex}`;
                   const slotDamagePopups = damagePopups.filter(p => p.targetKey === slotKey);
                   const isDefeatedExit = !slot.character && Boolean(defeatedMinions[slotKey]);
@@ -2732,7 +3397,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   const oppSlotAbilityCues = activeAbilityCues.filter(
                     (cue) =>
                       cue.ownerSide === 'OPPONENT' &&
-                      ((displayMinion && cue.instanceId === displayMinion.id) || cue.slotIndex === slot.slotIndex)
+                      (cue.instanceId
+                        ? Boolean(displayMinion && cue.instanceId === displayMinion.id)
+                        : cue.slotIndex === slot.slotIndex)
                   );
 
                   return (
@@ -2807,15 +3474,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
 
                       {!displayMinion && (
                         <div className="text-center p-1 flex flex-col items-center justify-center pointer-events-none select-none">
-                          <div className="w-8 h-8 rounded-full border border-amber-900/40 flex items-center justify-center opacity-45 mb-1 bg-amber-950/20 shadow-inner">
+                          <div className="w-8 h-8 rounded-full border border-amber-900/40 flex items-center justify-center opacity-45 bg-amber-950/20 shadow-inner">
                             <FileCheck className="w-4 h-4 text-amber-950" />
                           </div>
-                          <span className="text-[7.5px] font-mono text-amber-900/85 font-black block tracking-wider">
-                            BAY {slot.slotIndex + 1}
-                          </span>
-                          <span className="text-[8px] font-mono font-bold text-amber-950/90 tracking-wider uppercase">
-                            {POSITION_NAMES[slot.slotIndex]}
-                          </span>
                         </div>
                       )}
 
@@ -2824,6 +3485,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                           card={displayMinion}
                           isPlayerMinion={false}
                           isSummoning={recentlySummonedSlot?.slotIndex === slot.slotIndex && recentlySummonedSlot?.isPlayer === false}
+                          isQueueArrival={queueArrivedSlotKeys.has(slotKey)}
                           isEquipping={equippingSlotKey === slotKey}
                           equipCallout={equipCallouts[slotKey] ?? null}
                           slotReaction={slotReactions[slotKey] ?? null}
@@ -2868,6 +3530,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   selectedCardName={selectedHandCard?.name}
                   selectedCardQueueCost={selectedCardQueueCost}
                   onQueueSelectedCard={() => selectedHandCard && handleQueueHandCard(selectedHandCard.id, 1)}
+                  isDragHoverValid={isQueueDropHoverValid}
+                  isDispatching={queueDispatching}
                   onDropCardToQueue={(cardId) => handleQueueHandCard(cardId, 1)}
                   disruptedTicketId={disruptedQueueTicketId}
                 />
@@ -2892,32 +3556,26 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               ))}
 
-              {/* Stage 3F-D & Phase 3: Distinct Spell-Family Authorization Banner */}
+              {/* Stage 3F-D & Phase 3: Compact Non-Obstructing Spell-Family Banner (Top Edge of Arena) */}
               {authorizedCardEffect && (() => {
                 const spellVisual = classifySpellVisualFamily(authorizedCardEffect);
                 return (
-                  <div className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none">
+                  <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
                     <div
                       data-testid="spell-family-banner"
                       data-spell-family={spellVisual.family}
-                      className={`${spellVisual.animClass} px-6 py-3.5 rounded-2xl bg-gradient-to-r ${spellVisual.surfaceClass} border-2 flex items-center gap-3.5`}
+                      className={`${spellVisual.animClass} px-3.5 py-1.5 rounded-xl bg-gradient-to-r ${spellVisual.surfaceClass} border flex items-center gap-2.5 shadow-xl`}
                     >
-                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shadow-inner ${spellVisual.iconBgClass}`}>
-                        <FileCheck className="w-6 h-6 animate-pulse" />
+                      <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${spellVisual.iconBgClass}`}>
+                        <FileCheck className="w-4 h-4" />
                       </div>
                       <div className="text-left">
-                        <div className={`text-[9.5px] font-black uppercase tracking-widest flex items-center gap-1.5 ${spellVisual.accentTextClass}`}>
-                          <Award className="w-3 h-3" />
+                        <div className={`text-[8.5px] font-black uppercase tracking-widest flex items-center gap-1 ${spellVisual.accentTextClass}`}>
+                          <Award className="w-2.5 h-2.5" />
                           <span>{spellVisual.bannerTitle}</span>
-                          <span className="px-1.5 py-0.5 rounded bg-black/40 text-[7.5px] border border-white/15">
-                            {spellVisual.badgeText}
-                          </span>
                         </div>
-                        <div className="text-sm sm:text-base font-black text-white drop-shadow">
+                        <div className="text-xs font-black text-white leading-tight drop-shadow">
                           {authorizedCardEffect.name}
-                        </div>
-                        <div className="text-[8px] font-mono text-slate-200/85 uppercase">
-                          {authorizedCardEffect.abilityName || `${authorizedCardEffect.department} DEPT`} • {authorizedCardEffect.shiftCost} SHIFT
                         </div>
                       </div>
                     </div>
@@ -2942,35 +3600,26 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               )}
 
-              {/* OverTime Draw Visual Notification Banner (prominent when Opponent triggers it) */}
+              {/* OverTime Draw Visual Notification Banner (compact top-edge pill, never covers units) */}
               {overtimeDrawAnim?.active && (
                 <div
                   data-testid="overtime-draw-banner"
                   data-side={overtimeDrawAnim.side}
                   role="status"
-                  className="absolute inset-0 flex items-center justify-center z-50 pointer-events-none"
+                  className="absolute top-1.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
                 >
                   {overtimeDrawAnim.side === 'OPPONENT' ? (
-                    <div className="px-5 py-3 rounded-2xl bg-gradient-to-r from-slate-950 via-cyan-950 to-slate-950 border-2 border-cyan-300 shadow-[0_0_32px_rgba(34,211,238,0.85)] flex items-center gap-3 text-cyan-50">
-                      <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-300/60 flex items-center justify-center shrink-0">
-                        <Layers className="w-5 h-5 text-cyan-300 animate-pulse" />
-                      </div>
-                      <div className="text-left">
-                        <div className="text-[9px] font-black uppercase tracking-widest text-cyan-300">
-                          OPPONENT OVERTIME DRAW
-                        </div>
-                        <div className="text-sm font-black text-white">
-                          {overtimeDrawAnim.actorName} spent 2 Shift to draw 1 card
-                        </div>
-                        <div className="text-[9px] font-mono text-cyan-200/90 uppercase">
-                          −2 SHIFT POINTS • +1 CARD TO HAND • DIRECT STRIKE LOCKED
-                        </div>
-                      </div>
+                    <div className="px-3.5 py-1.5 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-2 text-cyan-50">
+                      <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                      <span className="text-[11px] font-bold whitespace-nowrap">
+                        <strong className="text-cyan-300 uppercase tracking-wider mr-1">Overtime Draw:</strong>
+                        {overtimeDrawAnim.actorName} (−2 Shift → +1 Card)
+                      </span>
                     </div>
                   ) : (
-                    <div className="px-4 py-2 rounded-full bg-gradient-to-r from-cyan-500 via-teal-400 to-cyan-300 border-2 border-cyan-100 shadow-[0_0_26px_rgba(34,211,238,0.9)] flex items-center gap-2 text-slate-950 font-black text-xs uppercase tracking-widest">
-                      <Layers className="w-4 h-4 shrink-0" />
-                      <span>OVERTIME DRAW • −2 SHIFT → +1 CARD</span>
+                    <div className="px-3 py-1 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-1.5 text-cyan-100 font-bold text-[11px] uppercase tracking-wider whitespace-nowrap">
+                      <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                      <span>Overtime Draw · −2 Shift → +1 Card</span>
                     </div>
                   )}
                 </div>
@@ -3070,7 +3719,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   const playerSlotAbilityCues = activeAbilityCues.filter(
                     (cue) =>
                       cue.ownerSide === 'PLAYER' &&
-                      ((displayMinion && cue.instanceId === displayMinion.id) || cue.slotIndex === slot.slotIndex)
+                      (cue.instanceId
+                        ? Boolean(displayMinion && cue.instanceId === displayMinion.id)
+                        : cue.slotIndex === slot.slotIndex)
                   );
 
                   return (
@@ -3115,7 +3766,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                               return;
                             }
                             if (state.player.shiftAvailable < selectedHandCard.shiftCost) {
-                              showToast('Insufficient Shift points to equip this item!');
+                              triggerInsufficientShiftWarning(selectedHandCard.shiftCost);
                               return;
                             }
                             const success = onPlayCard(selectedHandCard.id, slot.slotIndex, slot.character.id);
@@ -3147,6 +3798,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                             return;
                           }
                           if (slot.character.isExhausted) {
+                            clearAttackSelection();
                             showToast(`${slot.character.name} is resting and cannot attack.`);
                             return;
                           }
@@ -3158,6 +3810,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                           if (!isAttackerSelected) {
                             showToast(`Selected ${slot.character.name}. Drag or tap an enemy target!`);
                           }
+                        } else if (selectedAttackerSlot !== null) {
+                          clearAttackSelection();
                         }
                       }}
                       onDragOver={(e) => {
@@ -3224,21 +3878,15 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
 
                       {!displayMinion && (
                         <div className="text-center p-1 flex flex-col items-center justify-center pointer-events-none select-none">
-                          <div className={`w-8 h-8 rounded-full border flex items-center justify-center mb-1 transition-all ${
+                          <div className={`w-8 h-8 rounded-full border flex items-center justify-center transition-all ${
                             isDeployTarget || isHoveredDrop 
                               ? 'border-amber-600 bg-amber-500/30 text-amber-900 shadow-[0_0_14px_rgba(245,158,11,0.7)] animate-spin [animation-duration:8s]' 
                               : 'border-amber-900/40 opacity-45 text-amber-950 bg-amber-950/20 shadow-inner'
                           }`}>
                             <Wrench className="w-4 h-4" />
                           </div>
-                          <span className="text-[7.5px] font-mono text-amber-900/85 font-black block tracking-wider">
-                            BAY {slot.slotIndex + 1}
-                          </span>
-                          <span className="text-[8px] font-mono font-bold text-amber-950/90 uppercase block">
-                            {POSITION_NAMES[slot.slotIndex]}
-                          </span>
                           {isDeployTarget && (
-                            <span className="text-[8.5px] text-amber-800 font-black mt-0.5 block animate-bounce">
+                            <span className="text-[8.5px] text-amber-800 font-black mt-1 block animate-bounce">
                               DEPLOY HERE
                             </span>
                           )}
@@ -3250,6 +3898,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                           card={displayMinion}
                           isPlayerMinion={true}
                           isSummoning={recentlySummonedSlot?.slotIndex === slot.slotIndex && recentlySummonedSlot?.isPlayer === true}
+                          isQueueArrival={queueArrivedSlotKeys.has(slotKey)}
                           isEquipping={equippingSlotKey === slotKey}
                           equipCallout={equipCallouts[slotKey] ?? null}
                           slotReaction={slotReactions[slotKey] ?? null}
@@ -3285,6 +3934,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   isPlayerTurn={state.activePlayerSide === 'PLAYER'}
                   activePhase={state.activePhase}
                   onAdvancePhase={handleAdvanceAndBanner}
+                  isGlowing={startShiftGlow}
                   disabled={Boolean(state.pendingDecision) || Boolean(attackChoreography)}
                   disabledReason={
                     state.pendingDecision
@@ -3309,7 +3959,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       data-battlefield-theme={activeBattlefieldTheme}
       data-battlefield-bg-mode={active2DBackground ? 'illustrated-2d' : 'legacy-css'}
       style={{
-        touchAction: isAimingAttack ? 'none' : 'auto',
+        touchAction: isAimingAttack || aimingHandCardId ? 'none' : 'auto',
         ['--bw-anim-scale' as string]: String(timing.scale),
       }}
       onClick={(e) => {
@@ -3320,7 +3970,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           setIsAimingAttack(false);
         }
       }}
-      className={`relative w-full flex-1 lg:h-full lg:max-h-full min-h-0 hearthstone-wood-table booking-centre-room flex flex-col justify-between overflow-y-auto overflow-x-hidden lg:overflow-hidden select-none pb-1 ${isAimingAttack ? 'touch-none' : ''}`}
+      className={`relative w-full flex-1 lg:h-full lg:max-h-full min-h-0 hearthstone-wood-table booking-centre-room flex flex-col justify-between overflow-y-auto overflow-x-hidden lg:overflow-hidden select-none pb-1 ${isAimingAttack || aimingHandCardId ? 'touch-none' : ''}`}
     >
       {/* Stage 2: Theme-keyed Illustrated 2D Campus Environment Backdrop */}
       {active2DBackground && (
@@ -3392,24 +4042,67 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           endX={arrowEnd.x}
           endY={arrowEnd.y}
           isOverValidTarget={isOverValidTarget}
+          mode="attack"
         />
       )}
 
-      {/* Floating Toast Feedback */}
+      {/* Card-Play Targeting Arrow + Pointer-Attached Dragged Card Ghost */}
+      {aimingHandCardId &&
+        playArrowStart &&
+        ((playArrowEnd.x - playArrowStart.x) ** 2 + (playArrowEnd.y - playArrowStart.y) ** 2 >= 36) && (() => {
+          const draggedCard = state.player.hand.find((c) => c.id === aimingHandCardId);
+          return (
+            <>
+              <TargetingArrow
+                startX={playArrowStart.x}
+                startY={playArrowStart.y}
+                endX={playArrowEnd.x}
+                endY={playArrowEnd.y}
+                isOverValidTarget={isPlayArrowOverValidTarget}
+                mode="play"
+              />
+              {draggedCard && (
+                <div
+                  data-testid="dragged-hand-card-ghost"
+                  className="fixed z-[95] pointer-events-none select-none opacity-95 drop-shadow-[0_14px_22px_rgba(0,0,0,0.85)]"
+                  style={{
+                    left: `${playArrowEnd.x}px`,
+                    top: `${playArrowEnd.y}px`,
+                    transform: 'translate(-50%, -50%) scale(0.5)',
+                  }}
+                >
+                  <CardView
+                    card={draggedCard}
+                    size="compact"
+                    suppressHoverLift={true}
+                    isSelected={true}
+                    isPlayable={isPlayArrowOverValidTarget}
+                    isInteractable={false}
+                  />
+                </div>
+              )}
+            </>
+          );
+        })()}
+
+      {/* Compact Non-Obstructing Toast Feedback (never intercepts pointer events or overlaps Abandon button) */}
       {feedbackMessage && (
-        <div className={`fixed ${state.pendingDecision && state.pendingDecision.ownerSide !== 'OPPONENT' ? 'top-28' : 'top-14'} left-1/2 transform -translate-x-1/2 z-50 px-4 py-2 bg-gradient-to-r from-amber-500 to-amber-600 text-slate-950 font-black text-xs rounded-full shadow-2xl border border-amber-300 flex items-center gap-1.5 animate-in fade-in zoom-in-95 duration-150 pointer-events-none`}>
-          <Sparkles className="w-3.5 h-3.5" />
+        <div
+          data-testid="battlefield-feedback-toast"
+          className={`fixed ${
+            state.pendingDecision && state.pendingDecision.ownerSide !== 'OPPONENT'
+              ? 'top-28'
+              : abandonUiState.showTriggerButton
+                ? 'top-24'
+                : 'top-14'
+          } left-1/2 -translate-x-1/2 z-50 px-3 py-1 bg-slate-950/92 text-amber-100 font-bold text-[11px] rounded-full shadow-lg border border-amber-400/60 flex items-center gap-1.5 backdrop-blur-sm animate-in fade-in duration-150 pointer-events-none`}
+        >
+          <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
           <span>{feedbackMessage}</span>
         </div>
       )}
 
-      {/* Phase Transition Banner */}
-      {phaseBannerText && (
-        <div className="fixed top-24 left-1/2 transform -translate-x-1/2 z-50 px-6 py-2 bg-slate-950/98 border-2 border-amber-500 text-amber-300 font-black text-xs sm:text-sm rounded-2xl shadow-[0_0_30px_rgba(245,158,11,0.6)] flex items-center gap-2 animate-in fade-in slide-in-from-top-4 duration-200 pointer-events-none">
-          <Clock className="w-4 h-4 text-amber-400 shrink-0" />
-          <span>{phaseBannerText}</span>
-        </div>
-      )}
+      {/* Phase Transition Banners hidden (replaced by targeted Start Shift, Shift Points & New Card glows) */}
 
       {/* Pending Deck Card Selection Modal (#10 Check the Schedule) */}
       {state.pendingDecision &&
@@ -3426,12 +4119,12 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       {state.pendingDecision &&
         state.pendingDecision.ownerSide !== 'OPPONENT' &&
         state.pendingDecision.decisionType !== 'DECK_CARD_SELECTION' && (
-        <div className="fixed top-14 left-1/2 transform -translate-x-1/2 z-50 px-6 py-2.5 bg-gradient-to-r from-amber-950 via-amber-900 to-amber-950 border-2 border-amber-400 text-amber-200 rounded-2xl shadow-[0_0_35px_rgba(245,158,11,0.8)] flex flex-wrap items-center gap-3 backdrop-blur-md animate-pulse">
-          <Sparkles className="w-5 h-5 text-amber-300 shrink-0" />
-          <div className="text-xs sm:text-sm font-black font-mono tracking-wide">
-            TARGET REQUIRED: Select target for <span className="text-white underline font-bold uppercase">{state.pendingDecision.sourceCardName}</span>
+        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 bg-slate-950/95 border border-amber-400/85 text-amber-100 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.8)] flex flex-wrap items-center gap-2.5 backdrop-blur-md">
+          <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+          <div className="text-[11px] sm:text-xs font-bold font-mono tracking-wide">
+            TARGET REQUIRED: Select target for <span className="text-amber-300 underline font-black uppercase">{state.pendingDecision.sourceCardName}</span>
             {state.pendingDecision.decisionType === 'CAPACITY_TRIAGE' && (
-              <span className="ml-1.5 text-amber-300 font-normal">(Click a friendly unit slot to retire, or choose:)</span>
+              <span className="ml-1.5 text-amber-200/85 font-normal">(Click a friendly unit slot to retire, or choose:)</span>
             )}
           </div>
           {state.pendingDecision.decisionType === 'CAPACITY_TRIAGE' && (
@@ -3682,7 +4375,13 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
               isOpponent={true}
               isActiveTurn={state.activePlayerSide === 'OPPONENT'}
               canBeDirectlyAttacked={
-                (selectedAttackerSlot !== null && (!opponentHasGuards || attackerHasInfiltration) && canAttackerStrikeHero && isActionPhase) ||
+                (state.activePlayerSide === 'PLAYER' &&
+                  isActionPhase &&
+                  !state.isMatchFinished &&
+                  selectedAttackerSlot !== null &&
+                  Boolean(selectedAttackerCard && !selectedAttackerCard.isExhausted) &&
+                  (!opponentHasGuards || attackerHasInfiltration) &&
+                  canAttackerStrikeHero) ||
                 Boolean(state.pendingDecision?.eligibleTargets?.includes('OPPONENT_MORALE'))
               }
               moraleReaction={opponentMoraleReaction}
@@ -3844,6 +4543,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 isPlayerTurn={state.activePlayerSide === 'PLAYER'}
                 activePhase={state.activePhase}
                 onAdvancePhase={handleAdvanceAndBanner}
+                isGlowing={startShiftGlow}
                 disabled={Boolean(state.pendingDecision) || Boolean(attackChoreography)}
                 disabledReason={
                   state.pendingDecision
@@ -3875,6 +4575,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   selectedCardName={selectedHandCard?.name}
                   selectedCardQueueCost={selectedCardQueueCost}
                   onQueueSelectedCard={() => selectedHandCard && handleQueueHandCard(selectedHandCard.id, 1)}
+                  isDragHoverValid={isQueueDropHoverValid}
+                  isDispatching={queueDispatching}
                   onDropCardToQueue={(cardId) => handleQueueHandCard(cardId, 1)}
                   disruptedTicketId={disruptedQueueTicketId}
                 />
@@ -3938,63 +4640,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         render2DBattlefieldMat()
       )}
 
-      {/* DOCKED TACTICAL CARD INFO HUD (Floating dock that does not disrupt board flex height) */}
-      {activeFocusCard && (
-        <div className="fixed top-14 left-4 max-w-md z-30 pointer-events-auto px-4 py-2 bg-slate-900/95 border border-amber-500/40 rounded-2xl flex items-center justify-between text-xs backdrop-blur-md shadow-2xl animate-in fade-in duration-150 hidden 2xl:flex">
-          <div className="flex items-center gap-3">
-            <span className="font-black text-amber-300 text-xs sm:text-sm">{activeFocusCard.name}</span>
-            <span className="text-[10px] text-slate-400 font-mono">
-              {activeFocusCard.shiftCost} Shift · {activeFocusCard.efficiency} Attack · {activeFocusCard.stamina} HP
-              {(activeFocusCard.staminaBuffer ?? 0) > 0 && ` (+${activeFocusCard.staminaBuffer} Buffer)`}
-            </span>
-            {activeFocusCard.abilityName && (
-              <span className="text-[10.5px] text-slate-200 truncate max-w-xs">
-                <strong className="text-amber-300">{activeFocusCard.abilityName}:</strong> {activeFocusCard.abilityDesc}
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => setInspectedCard(activeFocusCard)}
-            className="ml-3 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 text-[10px] font-bold border border-slate-700 shrink-0 cursor-pointer"
-          >
-            Inspect Lore
-          </button>
-        </div>
-      )}
-
-      {/* Quick Cast / Authorization Bar: in-flow directly above HandFan on <lg so hand cards are never obscured, floating centered on lg+ */}
-      {selectedHandCard && (selectedHandCard.cardType === 'INCIDENT' || selectedHandCard.cardType === 'POLICY' || selectedHandCard.cardType === 'EQUIPMENT') && (
-        <div className={`relative lg:fixed lg:bottom-[152px] lg:left-1/2 lg:-translate-x-1/2 w-full lg:w-auto flex justify-center py-0.5 lg:py-0 px-2 mx-auto z-50 max-w-[95vw] shrink-0 ${selectedHandCard.cardType === 'EQUIPMENT' ? 'pointer-events-none' : 'pointer-events-auto'}`}>
-          {selectedHandCard.cardType === 'EQUIPMENT' ? (
-            <div className="px-3 sm:px-5 py-1.5 sm:py-2 rounded-full bg-amber-500/95 text-slate-950 font-black text-[10px] sm:text-xs shadow-2xl flex items-center gap-2 border-2 border-amber-300 animate-pulse select-none text-center">
-              <Wrench className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-slate-950 shrink-0" />
-              <span>CLICK A FRIENDLY WORK STUDY TO EQUIP {selectedHandCard.name} ({selectedHandCard.shiftCost} SHIFT)</span>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                data-testid="authorize-card-button"
-                onClick={() => handleCastSpellCard(selectedHandCard)}
-                className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-full bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 font-black text-xs sm:text-sm shadow-2xl flex items-center gap-2 border-2 border-amber-200 cursor-pointer transition-all"
-              >
-                <Zap className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-slate-950 shrink-0" />
-                <span>
-                  AUTHORIZE {selectedHandCard.name} ({selectedHandCard.shiftCost} SHIFT)
-                </span>
-              </button>
-              <button
-                type="button"
-                data-testid="cancel-selected-card-button"
-                onClick={() => setSelectedHandCardId(null)}
-                className="px-3 py-1.5 sm:py-2 rounded-full bg-slate-900/90 hover:bg-slate-800 text-slate-200 font-bold text-xs border border-slate-600 cursor-pointer transition-all"
-              >
-                CANCEL
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {/* Selected hand card Deploy / Equip / Play actions now live directly on the expanded card inside HandFan (no detached battlefield bars) */}
 
       {/* BOTTOM: PLAYER HERO & CURVED HAND FAN TRAY (2-row stack < lg, 3-col row lg+) */}
       <div className="w-full max-w-7xl mx-auto px-2 sm:px-6 pb-1 sm:pb-1.5 flex flex-wrap lg:flex-nowrap items-end justify-between gap-1 sm:gap-2 z-20 shrink-0">
@@ -4023,7 +4669,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               )}
             <HeroPortrait
-              player={state.player}
+              player={nonStoryAvatars.playerAvatar}
               isOpponent={false}
               isActiveTurn={state.activePlayerSide === 'PLAYER'}
               canBeDirectlyAttacked={Boolean(state.pendingDecision?.eligibleTargets?.includes('PLAYER_MORALE'))}
@@ -4061,7 +4707,12 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
             selectedCardId={selectedHandCardId}
             viewMode={viewMode}
             unplayableCardIds={unplayableHandCardIds}
+            glowingCardIds={newlyDrawnCardIds}
+            isAimingCard={Boolean(aimingHandCardId)}
+            aimingCardId={aimingHandCardId}
+            canPlaySelectedCard={isActionPhase && state.activePlayerSide === 'PLAYER' && !state.pendingDecision && !state.isMatchFinished}
             onSelectCard={(id) => {
+              clearAttackSelection();
               const nextSelected = selectedHandCardId === id ? null : id;
               setSelectedHandCardId(nextSelected);
               if (nextSelected) {
@@ -4071,7 +4722,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 }
               }
             }}
+            onPlaySelectedCard={handlePlaySelectedHandCard}
+            onCancelSelection={() => setSelectedHandCardId(null)}
             onInspectCard={handleInspectCard}
+            onPointerDownCard={handleStartCardPlayAim}
             onDragStart={(card, e) => {
               e.dataTransfer.setData('text/plain', card.id);
               setSelectedHandCardId(card.id);
@@ -4228,6 +4882,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 available={state.player.shiftAvailable}
                 capacity={state.player.shiftCap}
                 isPlayer={true}
+                isGlowing={shiftPointsGlow}
+                insufficientShiftMessage={shiftWarningMessage}
+                insufficientShiftSeq={shiftWarningSeq}
               />
             </div>
           </div>
@@ -4317,16 +4974,41 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         onClose={() => setInspectedCard(null)}
       />
 
-      {/* OPPONENT COMPUTER AI TURN BANNER */}
+      {/* COMPACT OPPONENT THINKING ICON (or stall warning if AI stalls) */}
       {(state.activePlayerSide === 'OPPONENT' || Boolean(aiStallWarning)) && !state.isMatchFinished && (
-        <div className={`fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full ${
-          aiStallWarning ? 'bg-slate-950/95 border-amber-500/75' : 'bg-slate-950/95 border-rose-500/65'
-        } border shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center gap-2.5 pointer-events-none max-w-[90vw]`}>
-          <div className={`w-2.5 h-2.5 rounded-full shrink-0 ${aiStallWarning ? 'bg-amber-400' : 'bg-rose-400'} animate-ping motion-reduce:animate-none`} />
-          <span className={`text-[11px] font-mono font-bold tracking-wider truncate ${aiStallWarning ? 'text-amber-200' : 'text-rose-200'} uppercase`}>
-            {aiStallWarning || 'Opponent is planning operational shift...'}
-          </span>
-        </div>
+        aiStallWarning ? (
+          <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-slate-950/95 border border-amber-500/75 shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center gap-2.5 pointer-events-none max-w-[90vw]">
+            <div className="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-400 animate-ping motion-reduce:animate-none" />
+            <span className="text-[11px] font-mono font-bold tracking-wider truncate text-amber-200 uppercase">
+              {aiStallWarning}
+            </span>
+          </div>
+        ) : (
+          <div
+            data-testid="ai-thinking-indicator"
+            role="status"
+            aria-label="Opponent is thinking"
+            className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-2.5 py-1.5 rounded-full bg-slate-950/90 border border-amber-500/50 shadow-[0_6px_18px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center gap-1.5 pointer-events-none"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-4 h-4 text-amber-300 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+            </svg>
+            <span className="flex items-center gap-0.5" aria-hidden="true">
+              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '0ms' }} />
+              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '200ms' }} />
+              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '400ms' }} />
+            </span>
+          </div>
+        )
       )}
 
       {/* Explicit Abandon Story Match Confirmation Modal (Stage 3B.2C + Stage 3B.3 Accessibility & Nav Integration) */}

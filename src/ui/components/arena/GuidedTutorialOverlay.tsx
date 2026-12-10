@@ -14,10 +14,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  Captions,
   CheckCircle2,
-  Mic,
-  MicOff,
   Pause,
   Play,
   RotateCcw,
@@ -328,48 +325,16 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
       }}
       className="fixed inset-0 z-50 flex flex-col bg-[#05070c] text-slate-100 overflow-y-auto overflow-x-hidden"
     >
-      {/* 1. Compact Top Tutorial & Narration Control Bar */}
-      <header className="shrink-0 w-full border-b border-amber-500/30 bg-[#0a0e17] px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          <ArenaStatusBadge status="active" showDot>
-            Practice Sandbox
-          </ArenaStatusBadge>
-          <span
-            data-testid="tutorial-narration-status"
-            className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono text-slate-300"
-          >
-            {narrationBadgeLabel}
-          </span>
-        </div>
-
-        {/* Narration Controls + Step Navigation */}
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            data-testid="tutorial-narration-enabled"
-            aria-pressed={narrationSnap.enabled}
-            onClick={() => narrationRef.current?.setEnabled(!narrationSnap.enabled)}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
-              narrationSnap.enabled
-                ? 'bg-emerald-950/60 border-emerald-500/50 text-emerald-200'
-                : 'bg-slate-900 border-slate-700 text-slate-400'
-            }`}
-            title="Enable or disable spoken tutorial narration"
-          >
-            {narrationSnap.enabled ? (
-              <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-            ) : (
-              <MicOff className="w-3.5 h-3.5" aria-hidden="true" />
-            )}
-            <span className="hidden md:inline">{narrationSnap.enabled ? 'Narration On' : 'Narration Off'}</span>
-          </button>
-
+      {/* 1. Simplified Top Playback & Tutorial Bar */}
+      <header className="shrink-0 w-full border-b border-amber-500/30 bg-[#0a0e17] px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2">
+        {/* Compact Voice Playback Controls */}
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             data-testid="tutorial-narration-play-pause"
             onClick={() => narrationRef.current?.togglePlayPause()}
             disabled={!narrationSnap.enabled || narrationSnap.muted || !narrationSnap.isSupported}
-            className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-mono font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer disabled:cursor-default"
+            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-mono font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer disabled:cursor-default"
             title={narrationSnap.status === 'speaking' ? 'Pause narration' : 'Play / resume narration'}
           >
             {narrationSnap.status === 'speaking' ? (
@@ -377,7 +342,7 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
             ) : (
               <Play className="w-3.5 h-3.5" aria-hidden="true" />
             )}
-            <span className="hidden sm:inline">{narrationSnap.status === 'speaking' ? 'Pause' : 'Play'}</span>
+            <span>{narrationSnap.status === 'speaking' ? 'Pause' : 'Play'}</span>
           </button>
 
           <button
@@ -386,10 +351,10 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
             onClick={() => narrationRef.current?.replay(currentStep.requiresAction && !isCurrentActionDone)}
             disabled={!narrationSnap.enabled || !narrationSnap.isSupported}
             className="px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-45 border border-slate-700 text-[11px] font-mono font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer disabled:cursor-default"
-            title="Replay current instruction"
+            title="Replay voice"
           >
             <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Replay Voice</span>
+            <span className="hidden sm:inline">Replay</span>
           </button>
 
           <button
@@ -409,27 +374,12 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
             ) : (
               <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
             )}
-            <span className="hidden md:inline">{narrationSnap.muted ? 'Muted' : 'Audio'}</span>
+            <span className="hidden sm:inline">{narrationSnap.muted ? 'Muted' : 'Audio'}</span>
           </button>
+        </div>
 
-          <button
-            type="button"
-            data-testid="tutorial-narration-captions"
-            aria-pressed={narrationSnap.captionsEnabled}
-            onClick={() => narrationRef.current?.setCaptionsEnabled(!narrationSnap.captionsEnabled)}
-            className={`px-2 py-1 rounded-lg border text-[11px] font-mono font-bold inline-flex items-center gap-1 cursor-pointer ${
-              narrationSnap.captionsEnabled
-                ? 'bg-amber-950/60 border-amber-500/50 text-amber-200'
-                : 'bg-slate-900 border-slate-700 text-slate-400'
-            }`}
-            title="Toggle narration captions"
-          >
-            <Captions className="w-3.5 h-3.5" aria-hidden="true" />
-            <span className="hidden md:inline">Captions</span>
-          </button>
-
-          <span className="hidden lg:inline h-4 w-px bg-slate-800 mx-0.5" aria-hidden="true" />
-
+        {/* Tutorial Session Controls */}
+        <div className="flex items-center gap-1.5">
           <ArenaButton
             variant="utility"
             size="sm"
@@ -437,7 +387,7 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
             leftIcon={<RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />}
             data-testid="tutorial-btn-restart"
           >
-            Restart Tutorial
+            Restart
           </ArenaButton>
 
           {!isLastStep && (
@@ -448,7 +398,7 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
               leftIcon={<SkipForward className="w-3.5 h-3.5" aria-hidden="true" />}
               data-testid="tutorial-btn-skip"
             >
-              Skip Tutorial
+              Skip
             </ArenaButton>
           )}
 
@@ -459,7 +409,7 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
             leftIcon={<X className="w-3.5 h-3.5" aria-hidden="true" />}
             data-testid="tutorial-btn-exit"
           >
-            Exit Tutorial
+            Exit
           </ArenaButton>
         </div>
       </header>
@@ -505,15 +455,6 @@ export const GuidedTutorialOverlay: React.FC<GuidedTutorialOverlayProps> = ({
               >
                 {currentStep.actionHint}
               </span>
-
-              {narrationSnap.captionsEnabled && (narrationSnap.currentText || currentStep.narrationIntro) && (
-                <span
-                  data-testid="tutorial-caption-bar"
-                  className="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300 italic"
-                >
-                  Narrator: &ldquo;{narrationSnap.currentText || currentStep.narrationIntro}&rdquo;
-                </span>
-              )}
             </div>
           </div>
 
