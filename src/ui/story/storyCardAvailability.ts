@@ -72,14 +72,15 @@ export function resolveGlobalCardAvailability(params?: {
 }): GlobalCardAvailabilitySnapshot {
   const campaignId = params?.campaignId ?? AUTHORITATIVE_STORY_CAMPAIGN_ID;
   const campaign = resolveCampaignForAvailability(campaignId);
-  const staticCatalog = params?.catalog ?? cardBridge.getStaticPlayableCatalogSync();
+  const livePublishedIds = cardBridge.getLivePublishedCardIdSet();
+  const staticCatalog = params?.catalog ?? cardBridge.getBaseStoryCatalogSync();
   const secretSvc = params?.secretUnlockService ?? secretCardUnlockService;
 
   const eligibleIdsSet = new Set<string>();
   const officialIds: string[] = [];
   for (const c of staticCatalog) {
     const id = c.templateId || c.id;
-    if (!id) continue;
+    if (!id || livePublishedIds.has(id)) continue;
     eligibleIdsSet.add(id);
     if (BUILT_IN_CARD_IDS.has(id)) {
       officialIds.push(id);
@@ -93,7 +94,7 @@ export function resolveGlobalCardAvailability(params?: {
 
   if (isRandomProgressionCampaign(progress)) {
     for (const id of progress?.randomProgression?.eligibleCardIds ?? []) {
-      if (id) eligibleIdsSet.add(id);
+      if (id && !livePublishedIds.has(id)) eligibleIdsSet.add(id);
     }
   }
   const eligibleCardIds = Array.from(eligibleIdsSet);
@@ -158,6 +159,9 @@ export function resolveGlobalCardAvailability(params?: {
     if (!cardId) return false;
     if (isSecretCardId(cardId)) {
       return secretSvc.isUnlocked(cardId);
+    }
+    if (livePublishedIds.has(cardId)) {
+      return true;
     }
     if (unlockedSet.has(cardId)) return true;
     // Allow non-campaign user-created custom archive cards while enforcing Story unlocks on all Official & Permanent Imported identities

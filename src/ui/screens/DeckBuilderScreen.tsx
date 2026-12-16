@@ -503,6 +503,10 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
   const [showStarterResetModal, setShowStarterResetModal] = useState<boolean>(false);
 
   const globalAvailability = resolveGlobalCardAvailability({ progressService });
+  const livePublishedIds =
+    typeof (bridge as Partial<CardBridge>).getLivePublishedCardIdSet === 'function'
+      ? (bridge as CardBridge).getLivePublishedCardIdSet()
+      : cardBridge.getLivePublishedCardIdSet();
   const isStoryContext = Boolean(storyCampaignContext);
   const lockAllUnownedForStory = Boolean(storyCampaignContext?.lockAllUnownedCards);
   const storyUnlockedSet = new Set(storyCampaignContext?.unlockedCardIds ?? []);
@@ -510,6 +514,9 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     if (!key) return false;
     if (isSecretCardId(key)) {
       return !secretCardUnlockService.isUnlocked(key);
+    }
+    if (livePublishedIds.has(key)) {
+      return false;
     }
     if (!storyCampaignContext) {
       return !globalAvailability.isCardUnlocked(key);
@@ -525,6 +532,9 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     const key = card.templateId || card.id;
     if (isSecretCardId(key)) {
       return !secretCardUnlockService.isUnlocked(key);
+    }
+    if (livePublishedIds.has(key)) {
+      return false;
     }
     if (!storyCampaignContext) {
       return !globalAvailability.isCardUnlocked(key);

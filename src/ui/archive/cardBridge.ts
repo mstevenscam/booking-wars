@@ -257,6 +257,35 @@ export class CardBridge {
   }
 
   /**
+   * Returns only the built-in Story-tracked catalog (Official Set 1 + Permanent Imported Pack),
+   * excluding live server drops / Slot Machine prize cards.
+   */
+  public getBaseStoryCatalogSync(): GameViewCard[] {
+    const base = [...this.getOfficialSet1Cards(), ...this.getPermanentImportedCardsSync()];
+    const seenIds = new Set<string>();
+    const deduped: GameViewCard[] = [];
+    for (const c of base) {
+      const cid = c.templateId || c.id;
+      if (!cid || seenIds.has(cid)) continue;
+      seenIds.add(cid);
+      deduped.push(c);
+    }
+    return deduped;
+  }
+
+  /**
+   * Returns the set of IDs belonging to server-published / Slot-Machine-unlocked live cards.
+   */
+  public getLivePublishedCardIdSet(): ReadonlySet<string> {
+    const ids = new Set<string>();
+    for (const c of this.getLivePublishedCardsSync()) {
+      const cid = c.templateId || c.id;
+      if (cid) ids.add(cid);
+    }
+    return ids;
+  }
+
+  /**
    * Returns all static built-in playable cards (Official Set 1 + Permanent Imported Pack)
    * plus any published live cards synchronously without requiring IndexedDB access.
    */

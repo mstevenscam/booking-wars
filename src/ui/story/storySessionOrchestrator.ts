@@ -303,7 +303,7 @@ export function processStoryMatchOutcome(
       ? Array.from(
           new Set([
             ...(prevProgress?.randomProgression?.eligibleCardIds ?? []),
-            ...cardBridge.getStaticPlayableCatalogSync().map((c) => c.templateId),
+            ...cardBridge.getBaseStoryCatalogSync().map((c) => c.templateId),
           ])
         )
       : OFFICIAL_SET_1_CARDS.map((c) => c.playableCardId);

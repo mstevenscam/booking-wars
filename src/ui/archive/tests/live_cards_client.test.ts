@@ -34,6 +34,11 @@ import { cardBridge } from '../cardBridge';
 import { compressBlobToWebpBase64, liveCardClient } from '../liveCardClient';
 import type { PlayableCardDefinition } from '../types';
 import { LiveCardsPublisherPanel } from '../../components/archive/LiveCardsPublisherPanel';
+import {
+  resolveGlobalCardAvailability,
+  validateDeckAgainstGlobalAvailability,
+} from '../../story/storyCardAvailability';
+import { getEligibleStoryCardCatalog } from '../../story/storyRandomProgression';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const ORIGINAL_WINDOW = (globalThis as { window?: unknown }).window;
@@ -341,5 +346,60 @@ describe('Live Cards Client Loader & Catalog Integration', () => {
     );
     const source = fs.readFileSync(panelPath, 'utf8');
     assert.ok(!source.includes('transition-all'), 'Must never use transition-all');
+  });
+
+  test('Slot-Machine-unlocked / live published cards are immediately unlocked in Deck Builder and exempt from Story Mode locks', async () => {
+    const slotLiveCardId = 'play-slot-prize-live-001';
+    const liveDef = makeLivePlayable(slotLiveCardId, 'Slot Prize Card');
+    const record: LiveCardRecord = {
+      playableCardId: slotLiveCardId,
+      packId: 'pack-slot-drop',
+      definition: liveDef,
+      frontArtUrl: 'https://worker.example/api/live-cards/art/asset-slot-front',
+      backArtUrl: null,
+      status: 'PUBLISHED',
+      version: 1,
+      publishedAt: 1_700_000_000_000,
+      updatedAt: 1_700_000_000_000,
+    };
+
+    const payload: LiveCardsCatalogResponse = {
+      catalogVersion: 2,
+      packs: [],
+      cards: [record],
+    };
+
+    globalThis.fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/live-cards')) {
+        return new Response(JSON.stringify({ ok: true, catalog: payload }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      }
+      return new Response('Not Found', { status: 404 });
+    };
+
+    await liveCardClient.bootstrapLiveCatalog();
+
+    // Even with zero Story campaign progress (progressOverride: null), the Slot-won card is immediately unlocked
+    const availability = resolveGlobalCardAvailability({ progressOverride: null });
+    assert.equal(availability.isCardUnlocked(slotLiveCardId), true);
+    assert.equal(availability.eligibleSet.has(slotLiveCardId), false);
+    assert.equal(availability.lockedCardIds.includes(slotLiveCardId), false);
+
+    const validation = validateDeckAgainstGlobalAvailability(
+      [{ cardId: slotLiveCardId, quantity: 2 }],
+      availability
+    );
+    assert.equal(validation.valid, true, validation.errors.join('; '));
+    assert.deepEqual(validation.lockedCardIds, []);
+
+    const storyPool = getEligibleStoryCardCatalog();
+    assert.equal(
+      storyPool.some((c) => (c.templateId || c.id) === slotLiveCardId),
+      false,
+      'Live / Slot Machine cards must not leak into Story Mode progression pool'
+    );
   });
 });

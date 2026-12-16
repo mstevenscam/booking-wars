@@ -977,7 +977,7 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
     const randomProgression = !existingRecord
       ? createInitialRandomProgressionState({
           campaign,
-          catalog: cardBridge.getStaticPlayableCatalogSync(),
+          catalog: cardBridge.getBaseStoryCatalogSync(),
         })
       : undefined;
     const res = progressService.initializeCampaignProfile({

@@ -41,12 +41,13 @@ export function isOfficialStoryCardId(cardId: string): boolean {
 }
 
 export function getEligibleStoryCardCatalog(catalogOverride?: readonly GameViewCard[]): GameViewCard[] {
-  const source = catalogOverride ?? cardBridge.getStaticPlayableCatalogSync();
+  const livePublishedIds = cardBridge.getLivePublishedCardIdSet();
+  const source = catalogOverride ?? cardBridge.getBaseStoryCatalogSync();
   const seen = new Set<string>();
   const eligible: GameViewCard[] = [];
   for (const card of source) {
     const id = card.templateId || card.id;
-    if (!id || seen.has(id)) continue;
+    if (!id || seen.has(id) || livePublishedIds.has(id)) continue;
     seen.add(id);
     eligible.push(card);
   }
