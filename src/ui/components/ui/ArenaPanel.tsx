@@ -21,6 +21,7 @@ export interface ArenaPanelProps extends Omit<React.HTMLAttributes<HTMLElement>,
   footer?: React.ReactNode;
   selected?: boolean;
   emphasized?: boolean;
+  bodyClassName?: string;
 }
 
 const PADDING_CLASS: Record<ArenaPanelPadding, string> = {
@@ -66,6 +67,7 @@ export const ArenaPanel: React.FC<ArenaPanelProps> = ({
   footer,
   selected = false,
   emphasized = false,
+  bodyClassName = '',
   className = '',
   style,
   children,
@@ -130,7 +132,7 @@ export const ArenaPanel: React.FC<ArenaPanelProps> = ({
         </header>
       )}
 
-      <div>{children}</div>
+      <div className={bodyClassName || undefined}>{children}</div>
 
       {footer && (
         <footer

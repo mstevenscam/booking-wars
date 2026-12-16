@@ -81,6 +81,16 @@ describe('Screen Viewport & Scrolling Regression Suite', () => {
       content.includes('shrink-0'),
       'DeckBuilderScreen right deck roster pane must have shrink-0 to prevent vertical squishing'
     );
+
+    const panelContent = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/ui/components/ui/ArenaPanel.tsx'),
+      'utf-8'
+    );
+    assert.ok(
+      panelContent.includes('bodyClassName') &&
+        content.includes('bodyClassName="flex flex-col flex-1 min-h-0 justify-between overflow-hidden"'),
+      'DeckBuilderScreen saved roster panel must propagate flex height constraints through ArenaPanel bodyClassName so active roster scrolls smoothly'
+    );
   });
 
   test('CardArchiveScreen provides full vertical scroll clearance for historical scans', () => {

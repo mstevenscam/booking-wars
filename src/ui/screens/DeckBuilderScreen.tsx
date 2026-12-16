@@ -1498,6 +1498,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
           variant="elevated"
           padding="md"
           data-testid="deckbuilder-saved-roster-panel"
+          bodyClassName="flex flex-col flex-1 min-h-0 justify-between overflow-hidden"
           className="w-full lg:w-96 flex flex-col justify-between shrink-0 lg:sticky lg:top-3 lg:self-start lg:h-[calc(100vh-4.75rem)] lg:min-h-[480px] lg:overflow-hidden"
         >
           <div className="flex flex-col flex-1 min-h-0">
@@ -1794,7 +1795,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
             )}
             <div
               data-testid="deckbuilder-active-roster-list"
-              className="max-h-72 lg:max-h-none lg:flex-1 min-h-[120px] overflow-y-auto space-y-1.5 pr-1"
+              className="max-h-72 lg:max-h-none lg:flex-1 min-h-[140px] overflow-y-auto overscroll-contain space-y-1.5 pr-1"
             >
               {Object.keys(deck).length === 0 ? (
                 <div
