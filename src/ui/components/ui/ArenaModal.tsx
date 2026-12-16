@@ -245,7 +245,7 @@ export const ArenaModal: React.FC<ArenaModalProps> = ({
       >
         {/* Header */}
         <header
-          className="flex items-start justify-between gap-3 px-5 py-4 border-b shrink-0"
+          className="relative bw-modal-header-catchlight flex items-start justify-between gap-3 px-5 py-4 border-b shrink-0"
           style={{ borderColor: 'var(--bw-divider-subtle)' }}
         >
           <div className="flex items-start gap-3 min-w-0">

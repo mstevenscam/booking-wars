@@ -181,7 +181,7 @@ export const SemesterJourneyMap: React.FC<SemesterJourneyMapProps> = ({
                           : 'bg-[#0c1624]/92 border-cyan-400/55 text-cyan-100',
                 ].join(' ')}
               >
-                {stage.order}. {meta.shortLabel}
+                {meta.shortLabel}
               </span>
             </button>
           );

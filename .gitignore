@@ -11,3 +11,6 @@ coverage/
 /.env
 # Oversized local Antigravity state file (134 MB, exceeds GitHub 100 MB limit)
 .antigravity/abdfacad-06d5-461a-9cab-5050a7461bb5.pbtxt
+worker/dist/
+worker/.wrangler/
+worker/.dev.vars

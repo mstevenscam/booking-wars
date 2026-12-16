@@ -203,6 +203,24 @@ export type BattlefieldTheme =
 
 export type BattlefieldSelection = BattlefieldTheme | 'RANDOM';
 
+import type { PostMatchRatingSummary } from '../../worker/src/protocol';
+
+export interface MultiplayerVisualMeta {
+  mode: 'ONLINE';
+  localPlayerId: 'p1' | 'p2';
+  localPlayerName: string;
+  opponentPlayerName: string;
+  localTopBadge?: string | null;
+  opponentTopBadge?: string | null;
+  postMatchSummary?: PostMatchRatingSummary | null;
+  turnDeadlineAt: number | null;
+  opponentConnected: boolean;
+  opponentReconnectDeadlineAt: number | null;
+  rematchRequestedBySelf: boolean;
+  rematchRequestedByOpponent: boolean;
+  finishReason?: string | null;
+}
+
 export interface VisualGameState {
   matchId: string;
   turnNumber: number;
@@ -219,12 +237,14 @@ export interface VisualGameState {
   winner: 'PLAYER' | 'OPPONENT' | null;
   difficulty?: AIDifficulty;
   battlefieldTheme?: BattlefieldTheme;
+  multiplayer?: MultiplayerVisualMeta;
 }
 
 export type VisualScreenType = 
   | 'BATTLEFIELD'
   | 'MAIN_MENU'
   | 'STORY_MODE'
+  | 'MULTIPLAYER_LOBBY'
   | 'DECK_BUILDER'
   | 'COLLECTION'
   | 'ARCHIVE'

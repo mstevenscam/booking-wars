@@ -13,7 +13,7 @@
  * - Fully isolated from the game engine.
  */
 
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import { 
   Swords, 
   Shield, 
@@ -82,6 +82,10 @@ import { attachArenaModalFocusManager } from '../components/ui/ArenaModal';
 import { Battlefield3DErrorBoundary } from '../components/battlefield3d/Battlefield3DErrorBoundary';
 import { createActionBridge3D } from '../components/battlefield3d/adapters/actionBridge3D';
 import { defaultQualityManager } from '../components/battlefield3d/qualityManager';
+import { MatchEmoteBar } from '../components/multiplayer/MatchEmoteBar';
+import { TopFiveBadgePlaque } from '../components/multiplayer/LeaderboardPanel';
+import { remoteMatchController } from '../multiplayer/multiplayerClient';
+import type { MatchQuickEmoteEvent, PostMatchRatingSummary } from '../../../worker/src/protocol';
 
 // Lazy-loaded optional 3D arena: keeps three / @react-three/fiber out of the initial 2D chunk.
 const Battlefield3DCanvas = React.lazy(() =>
@@ -115,6 +119,77 @@ const StoryFinishPortrait: React.FC<{
       ) : (
         <span>{portrait.monogram}</span>
       )}
+    </div>
+  );
+};
+
+const PostMatchRatingCard: React.FC<{
+  summary: PostMatchRatingSummary;
+  tone: 'victory' | 'defeat';
+}> = ({ summary, tone }) => {
+  const deltaPrefix = summary.ratingDelta >= 0 ? '+' : '';
+  const borderClass = tone === 'victory' ? 'border-amber-500/40' : 'border-rose-500/40';
+  const recordText =
+    summary.draws > 0
+      ? `${summary.wins}W – ${summary.losses}L – ${summary.draws}D`
+      : `${summary.wins}W – ${summary.losses}L`;
+
+  return (
+    <div
+      data-testid="mp-postmatch-rating-card"
+      className={`w-full rounded-2xl bg-slate-950/85 border ${borderClass} p-3.5 text-left space-y-2`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="text-[10px] font-black uppercase tracking-wider text-amber-300/85">
+          Operator Rating Update
+        </div>
+        <div className="flex items-center gap-1.5">
+          {typeof summary.tokensAwarded === 'number' && summary.tokensAwarded > 0 && (
+            <span
+              data-testid="mp-postmatch-tokens-pill"
+              className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/55 text-[10px] font-black uppercase tracking-wider text-amber-200"
+            >
+              +{summary.tokensAwarded} Shift {summary.tokensAwarded === 1 ? 'Token' : 'Tokens'}
+            </span>
+          )}
+          {summary.leaderboardRank !== null && (
+            <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-amber-500/35 text-[10px] font-mono font-bold text-amber-200">
+              Rank #{summary.leaderboardRank}
+            </span>
+          )}
+          {summary.topBadge && <TopFiveBadgePlaque badge={summary.topBadge} compact />}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-2 font-mono">
+          <span className="text-xs text-slate-400">{summary.ratingBefore}</span>
+          <span className="text-xs text-slate-500">&rarr;</span>
+          <span className="text-lg font-black text-amber-100">{summary.ratingAfter}</span>
+          <span
+            className={`px-1.5 py-0.5 rounded text-xs font-black border ${
+              summary.ratingDelta > 0
+                ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-300'
+                : summary.ratingDelta < 0
+                  ? 'bg-rose-500/20 border-rose-400/45 text-rose-300'
+                  : 'bg-slate-800 border-slate-600 text-slate-300'
+            }`}
+          >
+            {deltaPrefix}
+            {summary.ratingDelta}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-3 text-[11px] font-mono text-slate-300">
+          <span>
+            Record: <strong className="text-slate-100">{recordText}</strong>
+          </span>
+          <span>
+            Streak: <strong className="text-amber-300">{summary.currentStreak}</strong>
+            <span className="text-slate-500"> (Best {summary.bestStreak})</span>
+          </span>
+        </div>
+      </div>
     </div>
   );
 };
@@ -358,6 +433,7 @@ interface BattlefieldScreenProps {
   matchManifests?: MatchManifestSnapshot | null;
   storySession?: ActiveStorySession | null;
   storyOutcome?: StoryOutcomeSummary | null;
+  storyTokensAwarded?: number | null;
   storyPersistenceWarning?: string | null;
   storyRetryError?: string | null;
   isRetryingStoryEncounter?: boolean;
@@ -370,6 +446,12 @@ interface BattlefieldScreenProps {
   onCancelExternalAbandon?: () => void;
   onObserveHandSelect?: (card: GameViewCard) => void;
   onObserveCardInspect?: (card: GameViewCard) => void;
+  isMultiplayer?: boolean;
+  onConcedeMultiplayer?: () => void;
+  onReturnToMultiplayerLobby?: () => void;
+  onRequestMultiplayerRematch?: () => void;
+  onSendMatchEmote?: (emoteIndex: number) => void;
+  subscribeMatchEmote?: (listener: (emote: MatchQuickEmoteEvent) => void) => () => void;
 }
 
 /**
@@ -447,11 +529,30 @@ function hashMatchSeed(seed: string): number {
  * - Non-Story Mode: Player is always Vicky Kao, Matt, or Megan Naylor; opponent is a distinct
  *   Story Mode opponent/boss avatar.
  */
+export function shouldScheduleLocalAIAction(params: {
+  isMultiplayer?: boolean;
+  activePlayerSide: 'PLAYER' | 'OPPONENT';
+  pendingDecisionOwnerSide?: 'PLAYER' | 'OPPONENT';
+  hasResolveAIDecision: boolean;
+  isMatchFinished: boolean;
+  isExecutingAIAction: boolean;
+}): boolean {
+  if (params.isMultiplayer || params.isMatchFinished || params.isExecutingAIAction) {
+    return false;
+  }
+  const hasOpponentDecisionDuringPlayerTurn =
+    params.activePlayerSide === 'PLAYER' &&
+    params.pendingDecisionOwnerSide === 'OPPONENT' &&
+    params.hasResolveAIDecision;
+  return params.activePlayerSide === 'OPPONENT' || hasOpponentDecisionDuringPlayerTurn;
+}
+
 export function resolveNonStoryMatchAvatars(params: {
   matchId: string;
   statePlayer: VisualGameState['player'];
   stateOpponent: VisualGameState['opponent'];
   isStoryMatch: boolean;
+  isMultiplayer?: boolean;
   storyCampaignId?: string;
   registry?: typeof campaignRegistry;
 }): {
@@ -463,9 +564,13 @@ export function resolveNonStoryMatchAvatars(params: {
     statePlayer,
     stateOpponent,
     isStoryMatch,
+    isMultiplayer = false,
     storyCampaignId,
     registry = campaignRegistry,
   } = params;
+  if (isMultiplayer) {
+    return { playerAvatar: statePlayer, opponentAvatar: stateOpponent };
+  }
   if (isStoryMatch) {
     const storyCampaign =
       (storyCampaignId ? registry.getById(storyCampaignId) : null) ||
@@ -676,6 +781,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   matchManifests,
   storySession = null,
   storyOutcome = null,
+  storyTokensAwarded = null,
   storyPersistenceWarning = null,
   storyRetryError = null,
   isRetryingStoryEncounter = false,
@@ -688,7 +794,45 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   onCancelExternalAbandon,
   onObserveHandSelect,
   onObserveCardInspect,
+  isMultiplayer = false,
+  onConcedeMultiplayer,
+  onReturnToMultiplayerLobby,
+  onRequestMultiplayerRematch,
+  onSendMatchEmote,
+  subscribeMatchEmote,
 }) => {
+  const isOnlineMatch = isMultiplayer || state.multiplayer?.mode === 'ONLINE';
+  const sendEmoteHandler = useCallback(
+    (idx: number) => {
+      if (onSendMatchEmote) {
+        onSendMatchEmote(idx);
+      } else {
+        remoteMatchController.sendMatchEmote(idx);
+      }
+    },
+    [onSendMatchEmote]
+  );
+  const subscribeEmoteHandler = useCallback(
+    (listener: (emote: MatchQuickEmoteEvent) => void) => {
+      if (subscribeMatchEmote) {
+        return subscribeMatchEmote(listener);
+      }
+      return remoteMatchController.subscribeMatchEmote(listener);
+    },
+    [subscribeMatchEmote]
+  );
+  const [isConcedeConfirmOpen, setIsConcedeConfirmOpen] = useState<boolean>(false);
+  const concedeDialogRef = useRef<HTMLDivElement | null>(null);
+  const concedeCancelRef = useRef<() => void>(() => {});
+  const outcomeDialogRef = useRef<HTMLDivElement | null>(null);
+  const outcomeCloseRef = useRef<() => void>(() => {});
+  const [turnHandoverBanner, setTurnHandoverBanner] = useState<{
+    side: 'PLAYER' | 'OPPONENT';
+    turnNumber: number;
+    seq: number;
+  } | null>(null);
+  const turnHandoverTimerRef = useRef<ReturnType<typeof globalThis.setTimeout> | null>(null);
+  const [multiplayerNowMs, setMultiplayerNowMs] = useState<number>(() => Date.now());
   const [isAbandonConfirmOpen, setIsAbandonConfirmOpen] = useState<boolean>(
     Boolean(initialAbandonConfirmOpen)
   );
@@ -714,11 +858,12 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         statePlayer: state.player,
         stateOpponent: state.opponent,
         isStoryMatch: storyPresentation.isStoryMatch,
+        isMultiplayer: isOnlineMatch,
         storyCampaignId: storyPresentation.isStoryMatch
           ? storyPresentation.context.campaignId
           : undefined,
       }),
-    [state.matchId, state.player, state.opponent, storyPresentation]
+    [state.matchId, state.player, state.opponent, storyPresentation, isOnlineMatch]
   );
 
   const storyOpponentDisplay = useMemo(
@@ -755,6 +900,45 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       onCloseRef: abandonCancelRef,
     });
   }, [abandonUiState.showConfirmModal]);
+
+  concedeCancelRef.current = () => {
+    setIsConcedeConfirmOpen(false);
+  };
+
+  useEffect(() => {
+    if (
+      !isOnlineMatch ||
+      !isConcedeConfirmOpen ||
+      !onConcedeMultiplayer ||
+      state.isMatchFinished ||
+      !concedeDialogRef.current
+    ) {
+      return;
+    }
+    return attachArenaModalFocusManager({
+      surface: concedeDialogRef.current,
+      closeOnEscape: true,
+      onCloseRef: concedeCancelRef,
+    });
+  }, [isOnlineMatch, isConcedeConfirmOpen, onConcedeMultiplayer, state.isMatchFinished]);
+
+  const outcomeDismissAction = isOnlineMatch
+    ? (onReturnToMultiplayerLobby ?? onNavigateMainMenu)
+    : onNavigateMainMenu;
+  outcomeCloseRef.current = () => {
+    outcomeDismissAction?.();
+  };
+
+  useEffect(() => {
+    if (!state.isMatchFinished || storyPresentation.isStoryMatch || !outcomeDialogRef.current) {
+      return;
+    }
+    return attachArenaModalFocusManager({
+      surface: outcomeDialogRef.current,
+      closeOnEscape: Boolean(outcomeDismissAction),
+      onCloseRef: outcomeCloseRef,
+    });
+  }, [state.isMatchFinished, storyPresentation.isStoryMatch, Boolean(outcomeDismissAction)]);
   // Tracked timers: every component-scoped setTimeout below is registered here and
   // cleared on unmount (prevents state updates / leaks after teardown or match reset).
   const timersRef = useRef<Set<ReturnType<typeof globalThis.setTimeout>>>(new Set());
@@ -895,8 +1079,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   });
   const intentional2DToggleRef = useRef<boolean>(false);
 
-  // Gate 4B-1: Developer diagnostics access (strictly DEV-gated)
-  const isDevRuntime = Boolean((import.meta as any).env?.DEV);
+  // Gate 4B-1: Developer diagnostics access (strictly DEV-gated so Vite strips from production builds)
+  const isDevRuntime = Boolean(import.meta.env && import.meta.env.DEV);
   const [showDevControls, setShowDevControls] = useState<boolean>(() => {
     if (isDevRuntime && typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
@@ -977,20 +1161,37 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   }, [state.activePlayerSide, state.pendingDecision?.ownerSide]);
 
   useEffect(() => {
-    const hasOpponentDecisionDuringPlayerTurn =
-      state.activePlayerSide === 'PLAYER' &&
-      state.pendingDecision?.ownerSide === 'OPPONENT' &&
-      Boolean(onResolveAIDecision);
-    // If match finished, player active (without opponent decision), or action already animating in React state, don't schedule
+    setIsConcedeConfirmOpen(false);
+  }, [state.matchId, state.isMatchFinished]);
+
+  useEffect(() => {
+    if (!isOnlineMatch || state.isMatchFinished) return;
+    setMultiplayerNowMs(Date.now());
+    const timer = setInterval(() => {
+      setMultiplayerNowMs(Date.now());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [isOnlineMatch, state.isMatchFinished]);
+
+  useEffect(() => {
     if (
-      (state.activePlayerSide !== 'OPPONENT' && !hasOpponentDecisionDuringPlayerTurn) ||
-      state.isMatchFinished ||
-      isExecutingAIAction
+      !shouldScheduleLocalAIAction({
+        isMultiplayer: isOnlineMatch,
+        activePlayerSide: state.activePlayerSide,
+        pendingDecisionOwnerSide: state.pendingDecision?.ownerSide,
+        hasResolveAIDecision: Boolean(onResolveAIDecision),
+        isMatchFinished: state.isMatchFinished,
+        isExecutingAIAction,
+      })
     ) {
       clearTrackedTimeout(aiTimerRef.current);
       aiTimerRef.current = null;
       return;
     }
+    const hasOpponentDecisionDuringPlayerTurn =
+      state.activePlayerSide === 'PLAYER' &&
+      state.pendingDecision?.ownerSide === 'OPPONENT' &&
+      Boolean(onResolveAIDecision);
 
     const activeTiming = timingRef.current;
     // Dynamic delay scaled by combatSpeed & reduced-motion preference
@@ -1474,7 +1675,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     onResolveAIDecision,
     onResolvePendingDecision,
     state.opponent.battlefield,
-    state.player.battlefield
+    state.player.battlefield,
+    isOnlineMatch
   ]);
 
   // Target arrow state
@@ -1632,10 +1834,17 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
     const prev = prevStateRef.current;
     prevStateRef.current = state;
 
-    // Detect reset or match change
-    if (prev.matchId !== state.matchId) {
+    // Detect reset, match change, or rematch restart
+    if (prev.matchId !== state.matchId || (prev.isMatchFinished && !state.isMatchFinished)) {
       clearAllTrackedTimers();
       defaultQualityManager.reset();
+      setIsConcedeConfirmOpen(false);
+      setTurnHandoverBanner(null);
+      clearTrackedTimeout(turnHandoverTimerRef.current);
+      turnHandoverTimerRef.current = null;
+      setOvertimeDrawAnim(null);
+      clearTrackedTimeout(overtimeDrawTimerRef.current);
+      overtimeDrawTimerRef.current = null;
       setSelectedHandCardId(null);
       setSelectedAttackerSlot(null);
       setHoveredCard(null);
@@ -1792,11 +2001,25 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       }, activeTiming.abilityCueTtlMs);
     }
 
-    // Match outcome (Victory / Defeat) and turn handover audio
+    // Match outcome (Victory / Defeat) and turn handover audio + punch-card cue
     if (!prev.isMatchFinished && state.isMatchFinished) {
+      setTurnHandoverBanner(null);
+      clearTrackedTimeout(turnHandoverTimerRef.current);
+      turnHandoverTimerRef.current = null;
       audioManager.playMatchOutcome(state.winner === 'PLAYER' ? 'VICTORY' : 'DEFEAT', 'match-outcome');
     } else if (prev.activePlayerSide !== state.activePlayerSide && !state.isMatchFinished) {
       audioManager.playTurnStart(`turn-${state.turnNumber}-${state.activePlayerSide}`);
+      clearTrackedTimeout(turnHandoverTimerRef.current);
+      const handoverSide = state.activePlayerSide;
+      const handoverTurn = state.turnNumber;
+      setTurnHandoverBanner({ side: handoverSide, turnNumber: handoverTurn, seq: Date.now() });
+      const bannerMs = activeTiming.isInstant ? 650 : 1300;
+      turnHandoverTimerRef.current = setTimeout(() => {
+        turnHandoverTimerRef.current = null;
+        setTurnHandoverBanner((curr) =>
+          curr && curr.side === handoverSide && curr.turnNumber === handoverTurn ? null : curr
+        );
+      }, bannerMs);
     }
 
     // Visual phase transition glows (replaces Phase 1–5 popup banners)
@@ -2820,11 +3043,11 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
   // Drag-and-drop deployment handler
   const handleCardDropOnSlot = (slotIndex: number, cardIdFromDrag?: string) => {
     if (state.isMatchFinished) return;
-    if (state.activePlayerSide !== 'PLAYER') {
-      showToast('Please wait for the opponent to complete their turn.');
-      return;
-    }
     if (state.pendingDecision) {
+      if (state.pendingDecision.ownerSide === 'OPPONENT') {
+        showToast('Please wait for the opponent to resolve their pending decision.');
+        return;
+      }
       const isEligible = state.pendingDecision.eligibleSlots?.some(
         s => s.side === 'PLAYER' && s.slotIndex === slotIndex
       );
@@ -2837,6 +3060,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         }
       }
       showToast(`Action locked: Must resolve pending target selection for ${state.pendingDecision.sourceCardName}.`);
+      return;
+    }
+    if (state.activePlayerSide !== 'PLAYER') {
+      showToast('Please wait for the opponent to complete their turn.');
       return;
     }
     const cardId = cardIdFromDrag || selectedHandCardId;
@@ -3265,7 +3492,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 : timing.aiAttackLungeDurationMs
             }ms`,
           }}
-          className={`relative w-full hearthstone-board-chassis desk-wood-surround battlefield-table-tilted ${active2DBackground ? 'battlefield-chassis-campus' : ''} p-1 sm:p-2 shadow-2xl flex flex-col justify-between my-auto ${
+          className={`relative w-full hearthstone-board-chassis desk-wood-surround battlefield-table-tilted bw-compact-board-chassis ${active2DBackground ? 'battlefield-chassis-campus' : ''} p-1 sm:p-2 shadow-2xl flex flex-col justify-between my-auto ${
           isBoardShuddering && clientSettings.screenShake && !prefersReducedMotion ? 'anim-board-shudder' : ''
         }`}>
           
@@ -3315,12 +3542,13 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           <div
             data-tutorial-target="battlefield-board"
             data-battlefield-drop-zone="true"
-            className={`w-full hearthstone-play-mat counter-mat-opponent counter-mat-player ${active2DBackground ? active2DBackground.matTreatmentClass : ''} p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner`}
+            data-active-side={state.activePlayerSide}
+            className={`w-full hearthstone-play-mat counter-mat-opponent counter-mat-player bw-compact-play-mat ${active2DBackground ? active2DBackground.matTreatmentClass : ''} p-1 sm:p-1.5 flex flex-row items-center justify-between gap-2 sm:gap-3 shadow-inner`}
           >
             <div className="flex-1 min-w-0 flex flex-col justify-between gap-0.5">
             
             {/* OPPONENT MINION ROW */}
-            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px]">
+            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] bw-compact-minion-row">
               {/* Header Label Bar */}
               <div 
                 className="w-full max-w-3xl flex items-center justify-between px-2 mb-0.5 opacity-75"
@@ -3440,8 +3668,12 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                         setHoveredCard(null);
                         setIsOverValidTarget(false);
                       }}
-                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] rounded-2xl flex flex-col items-center justify-center transition-all ${
+                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] bw-compact-minion-slot rounded-2xl flex flex-col items-center justify-center transition-all ${
                         isPendingDecisionTarget ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.9)] animate-pulse cursor-pointer' : ''
+                      } ${
+                        hasReadySelectedAttacker && !isTargetable && !isPendingDecisionTarget
+                          ? 'opacity-65'
+                          : ''
                       } ${
                         displayMinion 
                           ? 'border-transparent' 
@@ -3543,8 +3775,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   key={cue.id}
                   data-testid="ability-trigger-cue"
                   data-ability-category={cue.category || 'GENERAL'}
-                  style={{ top: `${-12 - idx * 22}px` }}
-                  className={`absolute left-1/2 z-40 px-2.5 py-0.5 rounded-full border font-mono font-bold text-[9px] whitespace-nowrap flex items-center gap-1 pointer-events-none anim-ability-trigger-cue ${
+                  style={{
+                    top: `${-14 - (authorizedCardEffect ? 24 : 0) - (overtimeDrawAnim?.active ? 22 : 0) - idx * 22}px`,
+                  }}
+                  className={`absolute left-1/2 -translate-x-1/2 z-40 px-2.5 py-0.5 rounded-full border font-mono font-bold text-[9px] whitespace-nowrap flex items-center gap-1 pointer-events-none anim-ability-trigger-cue ${
                     cue.ownerSide === 'OPPONENT'
                       ? 'bg-rose-950/95 border-rose-400/90 text-rose-100 shadow-[0_0_16px_rgba(244,63,94,0.75)]'
                       : 'bg-amber-950/95 border-amber-300/90 text-amber-200 shadow-[0_0_16px_rgba(245,158,11,0.75)]'
@@ -3556,32 +3790,85 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               ))}
 
-              {/* Stage 3F-D & Phase 3: Compact Non-Obstructing Spell-Family Banner (Top Edge of Arena) */}
-              {authorizedCardEffect && (() => {
-                const spellVisual = classifySpellVisualFamily(authorizedCardEffect);
-                return (
-                  <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+              {/* Stage 3F-D & OverTime Draw Non-Colliding Top-Edge Banner Stack */}
+              {(authorizedCardEffect || overtimeDrawAnim?.active) && (
+                <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-1.5 pointer-events-none">
+                  {authorizedCardEffect && (() => {
+                    const spellVisual = classifySpellVisualFamily(authorizedCardEffect);
+                    return (
+                      <div
+                        data-testid="spell-family-banner"
+                        data-spell-family={spellVisual.family}
+                        className={`${spellVisual.animClass} px-3.5 py-1.5 rounded-xl bg-gradient-to-r ${spellVisual.surfaceClass} border flex items-center gap-2.5 shadow-xl`}
+                      >
+                        <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${spellVisual.iconBgClass}`}>
+                          <FileCheck className="w-4 h-4" />
+                        </div>
+                        <div className="text-left">
+                          <div className={`text-[8.5px] font-black uppercase tracking-widest flex items-center gap-1 ${spellVisual.accentTextClass}`}>
+                            <Award className="w-2.5 h-2.5" />
+                            <span>{spellVisual.bannerTitle}</span>
+                          </div>
+                          <div className="text-xs font-black text-white leading-tight drop-shadow">
+                            {authorizedCardEffect.name}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {overtimeDrawAnim?.active && (
                     <div
-                      data-testid="spell-family-banner"
-                      data-spell-family={spellVisual.family}
-                      className={`${spellVisual.animClass} px-3.5 py-1.5 rounded-xl bg-gradient-to-r ${spellVisual.surfaceClass} border flex items-center gap-2.5 shadow-xl`}
+                      data-testid="overtime-draw-banner"
+                      data-side={overtimeDrawAnim.side}
+                      role="status"
+                      className="pointer-events-none"
                     >
-                      <div className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${spellVisual.iconBgClass}`}>
-                        <FileCheck className="w-4 h-4" />
-                      </div>
-                      <div className="text-left">
-                        <div className={`text-[8.5px] font-black uppercase tracking-widest flex items-center gap-1 ${spellVisual.accentTextClass}`}>
-                          <Award className="w-2.5 h-2.5" />
-                          <span>{spellVisual.bannerTitle}</span>
+                      {overtimeDrawAnim.side === 'OPPONENT' ? (
+                        <div className="px-3.5 py-1.5 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-2 text-cyan-50">
+                          <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                          <span className="text-[11px] font-bold whitespace-nowrap">
+                            <strong className="text-cyan-300 uppercase tracking-wider mr-1">Overtime Draw:</strong>
+                            {overtimeDrawAnim.actorName} (−2 Shift → +1 Card)
+                          </span>
                         </div>
-                        <div className="text-xs font-black text-white leading-tight drop-shadow">
-                          {authorizedCardEffect.name}
+                      ) : (
+                        <div className="px-3 py-1 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-1.5 text-cyan-100 font-bold text-[11px] uppercase tracking-wider whitespace-nowrap">
+                          <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                          <span>Overtime Draw · −2 Shift → +1 Card</span>
                         </div>
-                      </div>
+                      )}
                     </div>
-                  </div>
-                );
-              })()}
+                  )}
+                </div>
+              )}
+
+              {/* Brief Non-Blocking Turn Handover Punch-Card Cue */}
+              {turnHandoverBanner && !state.isMatchFinished && (
+                <div
+                  key={`handover-${turnHandoverBanner.seq}`}
+                  data-testid="turn-handover-banner"
+                  role="status"
+                  className={`absolute left-1/2 top-1/2 z-40 pointer-events-none bw-turn-handover-banner px-4 py-1.5 rounded-xl border-2 shadow-2xl backdrop-blur-md flex items-center gap-2 whitespace-nowrap ${
+                    turnHandoverBanner.side === 'PLAYER'
+                      ? 'bg-[#16110a]/92 border-[#d4a853] text-amber-100 shadow-[0_0_24px_rgba(212,168,83,0.45)]'
+                      : 'bg-[#1a0d12]/92 border-rose-400/80 text-rose-100 shadow-[0_0_24px_rgba(244,63,94,0.35)]'
+                  }`}
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      turnHandoverBanner.side === 'PLAYER' ? 'bg-amber-300' : 'bg-rose-400'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span className="bw-font-display text-xs sm:text-sm font-black tracking-[0.14em] uppercase">
+                    {turnHandoverBanner.side === 'PLAYER' ? 'YOUR SHIFT' : "OPPONENT'S SHIFT"}
+                  </span>
+                  <span className="text-[10px] font-mono opacity-75">
+                    T{turnHandoverBanner.turnNumber}
+                  </span>
+                </div>
+              )}
 
               {/* Work Package E: Non-Blocking 2D Direct Strike Projectile Sequence */}
               {directStrikeAnim?.active && (
@@ -3599,35 +3886,10 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   </div>
                 </div>
               )}
-
-              {/* OverTime Draw Visual Notification Banner (compact top-edge pill, never covers units) */}
-              {overtimeDrawAnim?.active && (
-                <div
-                  data-testid="overtime-draw-banner"
-                  data-side={overtimeDrawAnim.side}
-                  role="status"
-                  className="absolute top-1.5 left-1/2 -translate-x-1/2 z-40 pointer-events-none"
-                >
-                  {overtimeDrawAnim.side === 'OPPONENT' ? (
-                    <div className="px-3.5 py-1.5 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-2 text-cyan-50">
-                      <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span className="text-[11px] font-bold whitespace-nowrap">
-                        <strong className="text-cyan-300 uppercase tracking-wider mr-1">Overtime Draw:</strong>
-                        {overtimeDrawAnim.actorName} (−2 Shift → +1 Card)
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="px-3 py-1 rounded-full bg-slate-950/92 border border-cyan-300/80 shadow-xl flex items-center gap-1.5 text-cyan-100 font-bold text-[11px] uppercase tracking-wider whitespace-nowrap">
-                      <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                      <span>Overtime Draw · −2 Shift → +1 Card</span>
-                    </div>
-                  )}
-                </div>
-              )}
             </div>
 
             {/* PLAYER MINION ROW */}
-            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px]">
+            <div className="w-full flex flex-col items-center justify-center min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] bw-compact-minion-row">
               {/* Header Label Bar */}
               <div 
                 className="w-full max-w-3xl flex items-center justify-between px-2 mb-0.5 opacity-75"
@@ -3710,7 +3972,14 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   );
                   const isDeployTarget = selectedHandCard?.cardType === 'CHARACTER' && !displayMinion && isActionPhase;
                   const isHoveredDrop = dragOverSlotIndex === slot.slotIndex;
-                  const isReadyToAttack = Boolean(displayMinion && !displayMinion.isExhausted && isActionPhase && !isDefeatedExit);
+                  const isReadyToAttack = Boolean(
+                    displayMinion &&
+                    !displayMinion.isExhausted &&
+                    isActionPhase &&
+                    state.activePlayerSide === 'PLAYER' &&
+                    !state.isMatchFinished &&
+                    !isDefeatedExit
+                  );
                   const isPendingDecisionTarget = Boolean(
                     state.pendingDecision?.eligibleSlots?.some(s => s.side === 'PLAYER' && s.slotIndex === slot.slotIndex)
                   );
@@ -3831,7 +4100,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                       }}
                       onMouseEnter={() => displayMinion && setHoveredCard(displayMinion)}
                       onMouseLeave={() => setHoveredCard(null)}
-                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                      className={`relative min-h-[68px] sm:min-h-[96px] lg:min-h-[120px] bw-compact-minion-slot rounded-2xl flex flex-col items-center justify-center transition-all cursor-pointer ${
                         isPendingDecisionTarget 
                           ? 'ring-4 ring-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.9)] animate-pulse' 
                           : isEquipTarget
@@ -4119,7 +4388,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       {state.pendingDecision &&
         state.pendingDecision.ownerSide !== 'OPPONENT' &&
         state.pendingDecision.decisionType !== 'DECK_CARD_SELECTION' && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 bg-slate-950/95 border border-amber-400/85 text-amber-100 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.8)] flex flex-wrap items-center gap-2.5 backdrop-blur-md">
+        <div className="fixed top-[168px] sm:top-[174px] left-1/2 -translate-x-1/2 z-50 px-4 py-1.5 bg-slate-950/95 border border-amber-400/85 text-amber-100 rounded-full shadow-[0_8px_24px_rgba(0,0,0,0.8)] flex flex-wrap items-center gap-2.5 backdrop-blur-md max-w-[calc(100vw-24px)]">
           <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
           <div className="text-[11px] sm:text-xs font-bold font-mono tracking-wide">
             TARGET REQUIRED: Select target for <span className="text-amber-300 underline font-black uppercase">{state.pendingDecision.sourceCardName}</span>
@@ -4250,7 +4519,8 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
           </div>
         </div>
 
-        {/* Gate 4B-1: Isolated Developer Diagnostics Drawer (?debug3d=1 or ` key) */}
+        {/* Gate 4B-1: Isolated Developer Diagnostics Drawer (?debug3d=1 or ` key — stripped in production) */}
+        {isDevRuntime && (
         <div
           data-testid="dev-diagnostics-drawer"
           className={`fixed top-12 right-4 z-50 p-2 rounded-2xl bg-slate-950/95 border border-cyan-500/60 shadow-[0_0_25px_rgba(6,182,212,0.35)] backdrop-blur-md flex items-center gap-2 transition-all duration-200 ${
@@ -4348,13 +4618,23 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
             </button>
           </div>
         </div>
+        )}
 
         {/* Opponent Hero Portrait in Sculpted Alcove Arch (Center Top) with Hearthstone Red Wing Banners */}
         <div className="flex items-center justify-center relative z-30 mb-0 shrink-0">
-          {/* Left Red Wing Banner */}
-          <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-red -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
-            <span className="text-[8px] font-mono font-black text-amber-100 tracking-wider">SUPERVISOR</span>
-          </div>
+          {/* Left Red Wing Banner / Online Ranking Plaque */}
+          {isOnlineMatch && state.multiplayer?.opponentTopBadge ? (
+            <div
+              data-testid="mp-opponent-top-badge"
+              className="flex items-center mr-1.5 sm:mr-2 shrink-0 pointer-events-none select-none"
+            >
+              <TopFiveBadgePlaque badge={state.multiplayer.opponentTopBadge} compact />
+            </div>
+          ) : (
+            <div className="hidden lg:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-red -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
+              <span className="text-[8px] font-mono font-black text-amber-100 tracking-wider">SUPERVISOR</span>
+            </div>
+          )}
 
           <div 
             data-opponent-hero="true"
@@ -4363,7 +4643,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
               Boolean(state.pendingDecision?.eligibleTargets?.includes('OPPONENT_MORALE'))
             )}
             onMouseLeave={() => setIsOverValidTarget(false)}
-            className={`hero-alcove-frame px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
+            className={`hero-alcove-frame bw-compact-hero-alcove px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
               attackChoreography?.targetKey === 'opp-supervisor' &&
               (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
                 ? 'ring-4 ring-rose-400 rounded-2xl anim-telegraph-target'
@@ -4408,6 +4688,34 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
               onInspect={(card) => setInspectedCard(card)}
               className="ml-1.5 sm:ml-2.5"
             />
+          )}
+
+          {/* Compact Opponent Thinking Icon positioned beside Opponent Hero Alcove (never covers portrait face) */}
+          {state.activePlayerSide === 'OPPONENT' && !state.isMatchFinished && !isOnlineMatch && !aiStallWarning && (
+            <div
+              data-testid="ai-thinking-indicator"
+              role="status"
+              aria-label="Opponent is thinking"
+              className="ml-1.5 sm:ml-0 sm:absolute sm:left-full sm:top-1/2 sm:-translate-y-1/2 sm:ml-2.5 z-40 px-2.5 py-1.5 rounded-full bg-slate-950/92 border border-amber-500/55 shadow-[0_6px_18px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center gap-1.5 pointer-events-none shrink-0"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                className="w-4 h-4 text-amber-300 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
+              </svg>
+              <span className="flex items-center gap-0.5" aria-hidden="true">
+                <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '0ms' }} />
+                <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '200ms' }} />
+                <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '400ms' }} />
+              </span>
+            </div>
           )}
         </div>
 
@@ -4646,13 +4954,22 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
       <div className="w-full max-w-7xl mx-auto px-2 sm:px-6 pb-1 sm:pb-1.5 flex flex-wrap lg:flex-nowrap items-end justify-between gap-1 sm:gap-2 z-20 shrink-0">
         {/* Player Hero Portrait Embedded in Sculpted Alcove Arch with Hearthstone Blue Wing Banners */}
         <div className="order-2 lg:order-1 flex items-center shrink-0 mb-0 z-30">
-          {/* Left Blue Wing Banner */}
-          <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-blue -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
-            <span className="text-[8px] font-mono font-black text-sky-100 tracking-wider">TECHNICIAN</span>
-          </div>
+          {/* Left Blue Wing Banner / Online Ranking Plaque */}
+          {isOnlineMatch && state.multiplayer?.localTopBadge ? (
+            <div
+              data-testid="mp-local-top-badge"
+              className="flex items-center mr-1.5 sm:mr-2 shrink-0 pointer-events-none select-none"
+            >
+              <TopFiveBadgePlaque badge={state.multiplayer.localTopBadge} compact />
+            </div>
+          ) : (
+            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-l-2xl hearthstone-banner-blue -mr-2 shadow-xl border-r-0 pointer-events-none select-none">
+              <span className="text-[8px] font-mono font-black text-sky-100 tracking-wider">TECHNICIAN</span>
+            </div>
+          )}
           <div
             data-player-hero="true"
-            className={`hero-alcove-frame px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
+            className={`hero-alcove-frame bw-compact-hero-alcove px-1.5 sm:px-3 pt-1 sm:pt-2 pb-1 relative z-10 ${
               attackChoreography?.targetKey === 'player-supervisor' &&
               (attackChoreography.phase === 'TELEGRAPH' || attackChoreography.phase === 'STRIKE')
                 ? 'ring-4 ring-rose-400 rounded-2xl anim-telegraph-target'
@@ -4699,7 +5016,7 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         {/* Hearthstone-Style Curved Fanned Hand (Full-width Row 1 < lg, Center lg+) */}
         <div
           data-tutorial-target="hand-tray"
-          className="order-1 lg:order-2 relative z-20 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-col items-center justify-end lg:max-w-2xl mx-auto overflow-visible"
+          className="order-1 lg:order-2 relative z-20 w-full lg:w-auto lg:flex-1 min-w-0 flex flex-col items-center justify-end lg:max-w-2xl mx-auto overflow-visible bw-compact-hand-tray"
         >
           <HandFan
             hand={state.player.hand}
@@ -4974,41 +5291,130 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
         onClose={() => setInspectedCard(null)}
       />
 
-      {/* COMPACT OPPONENT THINKING ICON (or stall warning if AI stalls) */}
-      {(state.activePlayerSide === 'OPPONENT' || Boolean(aiStallWarning)) && !state.isMatchFinished && (
-        aiStallWarning ? (
-          <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-slate-950/95 border border-amber-500/75 shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center gap-2.5 pointer-events-none max-w-[90vw]">
-            <div className="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-400 animate-ping motion-reduce:animate-none" />
-            <span className="text-[11px] font-mono font-bold tracking-wider truncate text-amber-200 uppercase">
-              {aiStallWarning}
-            </span>
-          </div>
-        ) : (
-          <div
-            data-testid="ai-thinking-indicator"
-            role="status"
-            aria-label="Opponent is thinking"
-            className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-40 px-2.5 py-1.5 rounded-full bg-slate-950/90 border border-amber-500/50 shadow-[0_6px_18px_rgba(0,0,0,0.75)] backdrop-blur-md flex items-center gap-1.5 pointer-events-none"
-          >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-4 h-4 text-amber-300 shrink-0"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+      {/* ONLINE MULTIPLAYER STATUS BAR (Turn timer, Opponent connection & Concede) */}
+      {isOnlineMatch && state.multiplayer && !state.isMatchFinished && (() => {
+        const turnSec = state.multiplayer.turnDeadlineAt
+          ? Math.max(0, Math.ceil((state.multiplayer.turnDeadlineAt - multiplayerNowMs) / 1000))
+          : null;
+        const reconnectSec =
+          !state.multiplayer.opponentConnected && state.multiplayer.opponentReconnectDeadlineAt
+            ? Math.max(0, Math.ceil((state.multiplayer.opponentReconnectDeadlineAt - multiplayerNowMs) / 1000))
+            : null;
+        const isLowTime = turnSec !== null && turnSec <= 20;
+
+        return (
+          <div className="fixed top-[116px] sm:top-[146px] right-3 z-40 flex flex-col items-end gap-1.5 max-w-[calc(100vw-24px)] pointer-events-none">
+            <div
+              data-testid="mp-match-hud"
+              className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-2xl sm:rounded-full bg-slate-950/92 border border-amber-500/45 shadow-xl backdrop-blur-md text-[11px] font-mono max-w-[calc(100vw-24px)]"
             >
-              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
-            </svg>
-            <span className="flex items-center gap-0.5" aria-hidden="true">
-              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '0ms' }} />
-              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '200ms' }} />
-              <span className="bw-ai-thinking-dot w-1.5 h-1.5 rounded-full bg-amber-300" style={{ animationDelay: '400ms' }} />
-            </span>
+              <span
+                className={`font-bold ${
+                  state.activePlayerSide === 'PLAYER' ? 'text-emerald-300' : 'text-amber-200'
+                }`}
+              >
+                {state.activePlayerSide === 'PLAYER'
+                  ? 'YOUR TURN'
+                  : `${state.multiplayer.opponentPlayerName.toUpperCase()} ACTING`}
+              </span>
+              {turnSec !== null && (
+                <span
+                  className={`px-2 py-0.5 rounded-full border font-black ${
+                    isLowTime
+                      ? 'bg-rose-500/20 border-rose-400 text-rose-200'
+                      : 'bg-slate-900 border-slate-700 text-amber-200'
+                  }`}
+                >
+                  {turnSec}s
+                </span>
+              )}
+              {reconnectSec !== null && (
+                <span className="px-2 py-0.5 rounded-full bg-rose-950/80 border border-rose-500/60 text-rose-200 font-bold">
+                  Opp reconnecting ({reconnectSec}s)
+                </span>
+              )}
+              {onConcedeMultiplayer && (
+                <button
+                  type="button"
+                  data-testid="mp-concede-btn"
+                  onClick={() => setIsConcedeConfirmOpen(true)}
+                  className="px-2 py-0.5 rounded-lg bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-rose-200 font-bold cursor-pointer"
+                >
+                  Concede
+                </button>
+              )}
+            </div>
+
+            <div className="pointer-events-auto">
+              <MatchEmoteBar
+                inline={true}
+                onSendEmote={sendEmoteHandler}
+                subscribeMatchEmote={subscribeEmoteHandler}
+                localPlayerId={state.multiplayer.localPlayerId}
+              />
+            </div>
           </div>
-        )
+        );
+      })()}
+
+      {/* CONCEDE CONFIRMATION MODAL (Multiplayer) */}
+      {isOnlineMatch && isConcedeConfirmOpen && onConcedeMultiplayer && !state.isMatchFinished && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mp-concede-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsConcedeConfirmOpen(false);
+            }
+          }}
+          className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            ref={concedeDialogRef}
+            tabIndex={-1}
+            className="max-w-sm w-full rounded-2xl bg-slate-900 border-2 border-rose-500/60 p-6 shadow-2xl space-y-4 outline-none"
+          >
+            <h3
+              id="mp-concede-modal-title"
+              className="text-base font-black text-rose-100 uppercase tracking-wide"
+            >
+              Concede Online Match?
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Your opponent will immediately win this shift. You can request a rematch or return to the Global Lobby afterwards.
+            </p>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsConcedeConfirmOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Keep Playing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsConcedeConfirmOpen(false);
+                  onConcedeMultiplayer();
+                }}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black uppercase cursor-pointer"
+              >
+                Concede
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* AI STALL WARNING (positioned clear of Opponent Hero Alcove portrait) */}
+      {Boolean(aiStallWarning) && !state.isMatchFinished && !isOnlineMatch && (
+        <div className="fixed top-[176px] sm:top-[184px] left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-slate-950/95 border border-amber-500/75 shadow-[0_10px_30px_rgba(0,0,0,0.85)] backdrop-blur-md flex items-center gap-2.5 pointer-events-none max-w-[90vw]">
+          <div className="w-2.5 h-2.5 rounded-full shrink-0 bg-amber-400 animate-ping motion-reduce:animate-none" />
+          <span className="text-[11px] font-mono font-bold tracking-wider truncate text-amber-200 uppercase">
+            {aiStallWarning}
+          </span>
+        </div>
       )}
 
       {/* Explicit Abandon Story Match Confirmation Modal (Stage 3B.2C + Stage 3B.3 Accessibility & Nav Integration) */}
@@ -5071,7 +5477,27 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
 
       {/* MATCH COMPLETED VICTORY / DEFEAT MODAL (Stage 3F-E 4D + Stage 3B.2C Story Branch) */}
       {state.isMatchFinished && (
-        <div className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto text-center select-none animate-in fade-in duration-300">
+        <div
+          role={!storyPresentation.isStoryMatch ? 'dialog' : undefined}
+          aria-modal={!storyPresentation.isStoryMatch ? 'true' : undefined}
+          aria-label={
+            !storyPresentation.isStoryMatch
+              ? state.winner === 'PLAYER'
+                ? 'Shift Victory'
+                : 'Shift Citation'
+              : undefined
+          }
+          onClick={
+            !storyPresentation.isStoryMatch
+              ? (e) => {
+                  if (e.target === e.currentTarget) {
+                    outcomeDismissAction?.();
+                  }
+                }
+              : undefined
+          }
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-4 sm:p-6 overflow-y-auto text-center select-none animate-in fade-in duration-300"
+        >
           {storyPresentation.isStoryMatch ? (
             storyPresentation.isVictory ? (
               /* STORY VICTORY MODAL (Stage 3B.2C) */
@@ -5257,6 +5683,18 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                     <span className="text-lg font-black text-amber-300">{state.turnNumber}</span>
                   </div>
                 </div>
+
+                {typeof storyTokensAwarded === 'number' && storyTokensAwarded > 0 && (
+                  <div
+                    data-testid="story-postmatch-tokens-pill"
+                    className="w-full rounded-xl border border-amber-400/45 bg-amber-500/15 px-3.5 py-2 flex items-center justify-between text-xs"
+                  >
+                    <span className="font-bold text-amber-100">Shift Token Earned</span>
+                    <span className="px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/60 text-[10px] font-black uppercase tracking-wider text-amber-200">
+                      +{storyTokensAwarded} Shift {storyTokensAwarded === 1 ? 'Token' : 'Tokens'}
+                    </span>
+                  </div>
+                )}
 
                 {storyRetryError && (
                   <div
@@ -5456,7 +5894,11 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
             )
           ) : state.winner === 'PLAYER' ? (
             /* VICTORY CELEBRATION MODAL */
-            <div className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-950/90 via-slate-900/95 to-stone-950 border-2 border-amber-400 shadow-[0_0_50px_rgba(245,158,11,0.5)] flex flex-col items-center space-y-6 anim-victory-banner">
+            <div
+              ref={outcomeDialogRef}
+              tabIndex={-1}
+              className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-amber-950/90 via-slate-900/95 to-stone-950 border-2 border-amber-400 shadow-[0_0_50px_rgba(245,158,11,0.5)] flex flex-col items-center space-y-6 anim-victory-banner outline-none"
+            >
               {/* Golden Laurel & Technician Crest Header */}
               <div className="relative">
                 <div className="w-24 h-24 rounded-full bg-gradient-to-b from-amber-400 to-amber-600 p-1 shadow-2xl flex items-center justify-center">
@@ -5492,10 +5934,12 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   </div>
                 </div>
                 <p className="text-xs text-amber-400 font-bold uppercase tracking-wider">
-                  {state.player.name} preserved Player Health!
+                  {state.player.name} preserved Desk Morale!
                 </p>
                 <p className="text-xs text-amber-200/90 font-medium max-w-sm mx-auto pt-1 leading-relaxed">
-                  Player Health secured! Tech Ops has cleared the queue backlog and satisfied municipal booking audit requirements.
+                  {isOnlineMatch && state.multiplayer?.finishReason
+                    ? state.multiplayer.finishReason
+                    : 'Player Health secured! Tech Ops has cleared the queue backlog and satisfied municipal booking audit requirements.'}
                 </p>
               </div>
 
@@ -5515,31 +5959,75 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               </div>
 
+              {isOnlineMatch && state.multiplayer?.postMatchSummary && (
+                <PostMatchRatingCard
+                  summary={state.multiplayer.postMatchSummary}
+                  tone="victory"
+                />
+              )}
+
+              {isOnlineMatch && state.multiplayer?.rematchRequestedByOpponent && !state.multiplayer.rematchRequestedBySelf && (
+                <div className="w-full px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-400/50 text-xs font-bold text-amber-200">
+                  {state.multiplayer.opponentPlayerName} wants a rematch!
+                </div>
+              )}
+
               {/* Action Buttons */}
-              <div className="w-full pt-2 flex items-center justify-center gap-3">
-                <button
-                  onClick={() => {
-                    if (onStartFreshMatch) onStartFreshMatch();
-                    else onResetDemo();
-                  }}
-                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-amber-500/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>New Shift / Rematch</span>
-                </button>
-                {onNavigateMainMenu && (
+              {isOnlineMatch ? (
+                <div className="w-full pt-2 flex items-center justify-center gap-3">
+                  {onRequestMultiplayerRematch && (
+                    <button
+                      type="button"
+                      disabled={Boolean(state.multiplayer?.rematchRequestedBySelf)}
+                      onClick={onRequestMultiplayerRematch}
+                      className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-60 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>
+                        {state.multiplayer?.rematchRequestedBySelf
+                          ? 'Waiting for Opponent...'
+                          : 'Request Rematch'}
+                      </span>
+                    </button>
+                  )}
                   <button
-                    onClick={onNavigateMainMenu}
-                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
+                    type="button"
+                    onClick={onReturnToMultiplayerLobby ?? onNavigateMainMenu}
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
                   >
-                    Return to Main Menu
+                    Return to Global Lobby
                   </button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="w-full pt-2 flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => {
+                      if (onStartFreshMatch) onStartFreshMatch();
+                      else onResetDemo();
+                    }}
+                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-amber-500/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>New Shift / Rematch</span>
+                  </button>
+                  {onNavigateMainMenu && (
+                    <button
+                      onClick={onNavigateMainMenu}
+                      className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
+                    >
+                      Return to Main Menu
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             /* DEFEAT AUDIT CITATION MODAL */
-            <div className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-rose-950/90 via-slate-900/95 to-stone-950 border-2 border-rose-500 shadow-[0_0_50px_rgba(244,63,94,0.4)] flex flex-col items-center space-y-6 anim-defeat-banner">
+            <div
+              ref={outcomeDialogRef}
+              tabIndex={-1}
+              className="max-w-lg w-full max-h-[90vh] overflow-y-auto p-5 sm:p-8 rounded-3xl bg-gradient-to-b from-rose-950/90 via-slate-900/95 to-stone-950 border-2 border-rose-500 shadow-[0_0_50px_rgba(244,63,94,0.4)] flex flex-col items-center space-y-6 anim-defeat-banner outline-none"
+            >
               {/* Citation Seal & Warning Header */}
               <div className="relative">
                 <div className="w-24 h-24 rounded-full bg-gradient-to-b from-rose-500 to-red-800 p-1 shadow-2xl flex items-center justify-center">
@@ -5576,7 +6064,9 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                   {state.opponent.name} prevailed in the Booking Centre.
                 </p>
                 <p className="text-xs text-rose-200/90 font-medium max-w-sm mx-auto pt-1 leading-relaxed">
-                  Player Health depleted. Administration has intervened due to excessive booking queue backlog and operational strain.
+                  {isOnlineMatch && state.multiplayer?.finishReason
+                    ? state.multiplayer.finishReason
+                    : 'Player Health depleted. Administration has intervened due to excessive booking queue backlog and operational strain.'}
                 </p>
               </div>
 
@@ -5596,27 +6086,67 @@ export const BattlefieldScreen: React.FC<BattlefieldScreenProps> = ({
                 </div>
               </div>
 
+              {isOnlineMatch && state.multiplayer?.postMatchSummary && (
+                <PostMatchRatingCard
+                  summary={state.multiplayer.postMatchSummary}
+                  tone="defeat"
+                />
+              )}
+
+              {isOnlineMatch && state.multiplayer?.rematchRequestedByOpponent && !state.multiplayer.rematchRequestedBySelf && (
+                <div className="w-full px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/50 text-xs font-bold text-rose-200">
+                  {state.multiplayer.opponentPlayerName} wants a rematch!
+                </div>
+              )}
+
               {/* Action Buttons */}
-              <div className="w-full pt-2 flex items-center justify-center gap-3">
-                <button
-                  onClick={() => {
-                    if (onStartFreshMatch) onStartFreshMatch();
-                    else onResetDemo();
-                  }}
-                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-rose-600/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300 cursor-pointer flex items-center justify-center gap-2"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                  <span>Retry Shift</span>
-                </button>
-                {onNavigateMainMenu && (
+              {isOnlineMatch ? (
+                <div className="w-full pt-2 flex items-center justify-center gap-3">
+                  {onRequestMultiplayerRematch && (
+                    <button
+                      type="button"
+                      disabled={Boolean(state.multiplayer?.rematchRequestedBySelf)}
+                      onClick={onRequestMultiplayerRematch}
+                      className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 disabled:opacity-60 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg cursor-pointer flex items-center justify-center gap-2"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                      <span>
+                        {state.multiplayer?.rematchRequestedBySelf
+                          ? 'Waiting for Opponent...'
+                          : 'Request Rematch'}
+                      </span>
+                    </button>
+                  )}
                   <button
-                    onClick={onNavigateMainMenu}
-                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
+                    type="button"
+                    onClick={onReturnToMultiplayerLobby ?? onNavigateMainMenu}
+                    className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 cursor-pointer"
                   >
-                    Return to Main Menu
+                    Return to Global Lobby
                   </button>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="w-full pt-2 flex items-center justify-center gap-3">
+                  <button
+                    onClick={() => {
+                      if (onStartFreshMatch) onStartFreshMatch();
+                      else onResetDemo();
+                    }}
+                    className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white text-xs font-black tracking-wider uppercase transition-all shadow-lg hover:shadow-rose-600/25 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-300 cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <RotateCcw className="w-4 h-4" />
+                    <span>Retry Shift</span>
+                  </button>
+                  {onNavigateMainMenu && (
+                    <button
+                      onClick={onNavigateMainMenu}
+                      className="py-3 px-5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition-all border border-slate-700 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400 cursor-pointer"
+                    >
+                      Return to Main Menu
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

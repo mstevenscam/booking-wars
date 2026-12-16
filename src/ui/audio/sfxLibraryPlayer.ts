@@ -1,7 +1,7 @@
 /**
  * Sound Library Sample Player (SFX Version 2)
  *
- * Loads, caches, and plays downloaded `.wav` sound effects from
+ * Loads, caches, and plays downloaded `.m4a` sound effects from
  * `public/assets/audio/effect/` via the Web Audio API with:
  * - Lazy buffer decoding + in-flight deduplication
  * - Offset trimming (skips leading silence without altering source files)
@@ -28,12 +28,12 @@ interface ActiveVoice {
 const MAX_CONCURRENT_VOICES = 8;
 
 const CORE_PREWARM_PATHS: readonly string[] = [
-  '/assets/audio/effect/AV_AllianceArrows_Impact.wav',
-  '/assets/audio/effect/AV_HordeArrows_Impact.wav',
-  '/assets/audio/effect/AV_Ballista_Launch.wav',
-  '/assets/audio/effect/AV_BallistaBolt_Launch_1.wav',
-  '/assets/audio/effect/RockElemental_Underlay_Attack.wav',
-  '/assets/audio/effect/HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.wav',
+  '/assets/audio/effect/AV_AllianceArrows_Impact.m4a',
+  '/assets/audio/effect/AV_HordeArrows_Impact.m4a',
+  '/assets/audio/effect/AV_Ballista_Launch.m4a',
+  '/assets/audio/effect/AV_BallistaBolt_Launch_1.m4a',
+  '/assets/audio/effect/RockElemental_Underlay_Attack.m4a',
+  '/assets/audio/effect/HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.m4a',
 ];
 
 export class SfxLibraryPlayer {

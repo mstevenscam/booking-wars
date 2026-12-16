@@ -20,7 +20,7 @@ import { GameState, CombatTarget, getLegalAttackTargets, MAX_BATTLEFIELD_CAPACIT
 import { calculateQueueCost } from '../../engine/booking_queue';
 import { calculateDeployTax } from '../../engine/actions';
 import { prevalidateIncidentPlayTargets } from '../../engine/turn_manager';
-import { getLegalAbilityTargets } from '../../engine/abilities';
+import { getLegalAbilityTargets, isWorkStudyCard } from '../../engine/abilities';
 
 function parseAISlotIndex(slot: any, fallbackIndex: number): number {
   if (typeof slot?.slotId === 'string' && slot.slotId.startsWith('slot_')) {
@@ -648,6 +648,27 @@ export function scoreIncidentBenefit(
     return { score: 0, bestEnemyTargetId: undefined };
   }
 
+  // Work-Study-specific symmetrical AoE damage (e.g. Spicy Wing Night)
+  const isWorkStudyAoE = cardAbilities.some((a: any) => a.targetFilter === 'ALL_WORK_STUDY');
+  if (isWorkStudyAoE) {
+    const dmg = cardAbilities[0]?.primaryValue ?? 2;
+    const enemyWs = enemyTargets.filter((c: any) => isWorkStudyCard(c));
+    if (enemyWs.length === 0) {
+      return { score: 0, bestEnemyTargetId: undefined };
+    }
+    const friendlyWs = p2.battlefield
+      .filter((s: any) => s.card && (s.card.stamina ?? 0) > 0 && isWorkStudyCard(s.card))
+      .map((s: any) => s.card);
+    const enemyWsKills = enemyWs.filter((c: any) => (c.health ?? c.stamina ?? 0) <= dmg && !c.hasFirstDamageShield).length;
+    const friendlyWsKills = friendlyWs.filter((c: any) => (c.health ?? c.stamina ?? 0) <= dmg && !c.hasFirstDamageShield).length;
+    if (friendlyWs.length >= enemyWs.length && friendlyWsKills > enemyWsKills) {
+      return { score: 0, bestEnemyTargetId: undefined };
+    }
+    let score = enemyWs.length;
+    if (enemyWs.some((e: any) => e.isFrontDeskGuard)) score += 2;
+    return { score, bestEnemyTargetId: enemyWs[0]?.instanceId };
+  }
+
   // Pick the highest-stamina enemy as the best target (most disruption)
   const sortedEnemies = [...enemyTargets].sort((a: any, b: any) => b.stamina - a.stamina);
   const bestEnemyTargetId = sortedEnemies[0]?.instanceId;
@@ -1076,7 +1097,14 @@ export function scorePolicyValue(
       ability.effectType === 'EXHAUST_CHARACTER' ||
       ability.effectType === 'RETURN_TO_HAND'
     ) {
-      bestScore = Math.max(bestScore, enemyCount > 0 ? 4 : 2);
+      if (ability.targetFilter === 'ALL_WORK_STUDY') {
+        const enemyWsCount = Array.isArray(p1?.battlefield)
+          ? p1.battlefield.filter((s: any) => s?.card && (s.card.stamina ?? s.card.health ?? 0) > 0 && isWorkStudyCard(s.card)).length
+          : 0;
+        bestScore = Math.max(bestScore, enemyWsCount > 0 ? 4 : 0);
+      } else {
+        bestScore = Math.max(bestScore, enemyCount > 0 ? 4 : 2);
+      }
     }
   }
 

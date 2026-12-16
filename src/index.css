@@ -31,11 +31,6 @@
 }
 
 /* Card Holographic / Tactile Foil Accents */
-.card-foil-border {
-  position: relative;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.15) 0%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, 0.08) 100%);
-}
-
 .card-tactile-depth {
   box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), 0 8px 10px -6px rgba(0, 0, 0, 0.6), inset 0 1px 1px 0 rgba(255, 255, 255, 0.15);
 }
@@ -200,13 +195,15 @@
 /* Industrial Walnut & Sculpted Board Chassis Surround (Hearthstone Winged Rim) */
 .desk-wood-surround,
 .hearthstone-board-chassis {
-  background: linear-gradient(180deg, #4a3625 0%, #352517 35%, #22160d 75%, #140d06 100%);
+  background:
+    linear-gradient(180deg, rgba(255, 224, 178, 0.1) 0%, rgba(255, 224, 178, 0) 8%),
+    linear-gradient(180deg, #4f3a27 0%, #352517 35%, #22160d 75%, #140d06 100%);
   border: 5.5px solid #7a5638;
   border-radius: 2.5rem;
   box-shadow: 
     0 35px 80px -10px rgba(0, 0, 0, 0.98),
     0 0 0 2.5px #a67d51,
-    inset 0 3px 6px rgba(255, 255, 255, 0.28),
+    inset 0 2px 3px rgba(255, 232, 196, 0.34),
     inset 0 -8px 24px rgba(0, 0, 0, 0.9);
   position: relative;
 }
@@ -216,7 +213,7 @@
   background-color: #d2bc96;
   background-image: 
     /* Hearthstone soft ambient depth gradient */
-    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.22) 0%, rgba(160, 125, 82, 0.15) 55%, rgba(85, 58, 28, 0.42) 100%),
+    radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.24) 0%, rgba(160, 125, 82, 0.15) 55%, rgba(85, 58, 28, 0.42) 100%),
     /* Authentic warm limestone / sandstone grain */
     radial-gradient(circle at 50% 50%, #e2cb9f 0%, #d0b07e 60%, #b8915b 100%);
   border: 4px solid #7d5b38;
@@ -226,6 +223,27 @@
     inset 0 0 50px rgba(95, 65, 32, 0.4),
     0 4px 8px rgba(0, 0, 0, 0.45);
   position: relative;
+  transition: box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.hearthstone-play-mat[data-active-side="PLAYER"] {
+  border-color: #a17946;
+  box-shadow:
+    inset 0 -4px 18px rgba(245, 185, 66, 0.32),
+    inset 0 6px 18px rgba(0, 0, 0, 0.48),
+    inset 0 0 46px rgba(95, 65, 32, 0.36),
+    0 0 22px rgba(245, 158, 11, 0.16),
+    0 4px 8px rgba(0, 0, 0, 0.45);
+}
+
+.hearthstone-play-mat[data-active-side="OPPONENT"] {
+  border-color: #7d5044;
+  box-shadow:
+    inset 0 4px 18px rgba(225, 29, 72, 0.28),
+    inset 0 -4px 16px rgba(0, 0, 0, 0.48),
+    inset 0 0 46px rgba(95, 65, 32, 0.36),
+    0 0 18px rgba(225, 29, 72, 0.12),
+    0 4px 8px rgba(0, 0, 0, 0.45);
 }
 
 /* Central Board Dividing Seam Groove */
@@ -441,18 +459,35 @@
     inset 0 2px 4px rgba(0, 0, 0, 0.5);
 }
 
-/* Hearthstone-Style Board Counter Rim & Depth */
-.board-counter-rim {
-  background: radial-gradient(ellipse at 50% 50%, #171d28 0%, #0c1017 70%, #06090e 100%);
-  box-shadow: 
-    inset 0 0 80px rgba(0, 0, 0, 0.85),
-    0 15px 40px rgba(0, 0, 0, 0.9),
-    0 0 0 2px rgba(245, 158, 11, 0.15);
+.board-spotlight {
+  background:
+    radial-gradient(ellipse 36% 32% at 50% 38%, rgba(253, 224, 145, 0.14) 0%, rgba(245, 185, 66, 0.06) 44%, transparent 74%),
+    radial-gradient(ellipse 68% 58% at 50% 48%, rgba(217, 152, 56, 0.08) 0%, rgba(10, 12, 18, 0) 68%);
+  pointer-events: none;
 }
 
-.board-spotlight {
-  background: radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.07) 0%, transparent 65%);
-  pointer-events: none;
+/* Compact vertical height tuning for 1280x720 desktop viewports so bottom HandFan HP medallions remain unclipped */
+@media (max-height: 820px) and (min-width: 1024px) {
+  .bw-compact-board-chassis {
+    padding: 0.35rem !important;
+    border-width: 4px !important;
+  }
+  .bw-compact-play-mat {
+    padding: 0.25rem 0.5rem !important;
+  }
+  .bw-compact-minion-row {
+    min-height: 92px !important;
+  }
+  .bw-compact-minion-slot {
+    min-height: 92px !important;
+  }
+  .bw-compact-hero-alcove {
+    padding-top: 0.25rem !important;
+    padding-bottom: 0.2rem !important;
+  }
+  .bw-compact-hand-tray {
+    padding-bottom: 0.35rem !important;
+  }
 }
 
 /* Stage 2: 2D Illustrated Campus Battlefield Environment Layers (Rental Centre Prototype) */
@@ -552,21 +587,6 @@
     0 0 14px rgba(245, 158, 11, 0.28);
 }
 
-/* Tactical Counter Surface Patterns */
-.counter-wood-grain {
-  background-color: #0b0e14;
-  background-image: 
-    radial-gradient(ellipse at 50% 0%, rgba(245, 158, 11, 0.06) 0%, transparent 60%),
-    linear-gradient(180deg, rgba(17, 24, 39, 0.75) 0%, rgba(7, 10, 15, 0.95) 100%);
-}
-
-.counter-grid-texture {
-  background-image: 
-    linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
 /* 3D Tactile End Turn Button */
 .btn-3d-active {
   background: linear-gradient(180deg, #f59e0b 0%, #d97706 60%, #b45309 100%);
@@ -644,10 +664,6 @@
     opacity: 0;
     transform: translateY(-54px) scale(0.85);
   }
-}
-
-.anim-float-damage {
-  animation: floatDamage calc(1.2s * var(--bw-anim-scale, 1)) cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 /* Screen / Target Shake */
@@ -1015,7 +1031,6 @@
   .anim-defeat-banner,
   .anim-direct-strike-bolt-player,
   .anim-direct-strike-bolt-opp,
-  .anim-direct-strike-flare,
   .anim-equip-attach-pulse,
   .anim-ability-trigger-cue,
   .minion-ready-glow,
@@ -1025,7 +1040,6 @@
   .card-holo-shimmer,
   .anim-attack-up,
   .anim-attack-down,
-  .anim-float-damage,
   .anim-impact-flash,
   .animate-pulse,
   .animate-bounce,
@@ -1650,14 +1664,6 @@
     0 0 10px rgba(56, 189, 248, 0.7);
 }
 
-.stat-medallion-influence {
-  background: radial-gradient(circle at 35% 30%, #fbbf24 0%, #d97706 55%, #92400e 90%, #451a03 100%);
-  box-shadow: 
-    inset 0 1px 2px rgba(255, 255, 255, 0.6),
-    inset 0 -2px 3px rgba(0, 0, 0, 0.7),
-    0 4px 8px rgba(0, 0, 0, 0.85);
-}
-
 /* ==========================================================================
    STAGE 3F: PREMIUM COMMERCIAL COLLECTIBLE CARD PRESENTATION
    ========================================================================== */
@@ -1735,14 +1741,6 @@
     transparent 8px,
     transparent 16px
   );
-}
-
-/* Tactile Micro-Bezel Card Corner Insets */
-.card-bezel-inset {
-  box-shadow: 
-    inset 0 1px 1px rgba(255, 255, 255, 0.25),
-    inset 0 -1px 2px rgba(0, 0, 0, 0.8),
-    0 1px 3px rgba(0, 0, 0, 0.9);
 }
 
 /* High-Contrast Rules Text Shield Box */
@@ -1892,8 +1890,7 @@
   transform: none !important;
 }
 
-[data-combat-speed="instant"] .anim-damage-medallion,
-[data-combat-speed="instant"] .anim-float-damage {
+[data-combat-speed="instant"] .anim-damage-medallion {
   animation: none !important;
   opacity: 1 !important;
   transform: translateY(-16px) !important;
@@ -1904,6 +1901,24 @@
   animation: none !important;
   opacity: 1 !important;
   transform: translate(-50%, 0) !important;
+}
+
+[data-combat-speed="instant"] .bw-health-drop-hit,
+[data-combat-speed="instant"] .bw-attack-buff-pop,
+[data-combat-speed="instant"] .bw-queue-dispatch-pulse,
+[data-combat-speed="instant"] .bw-queue-card-drop-in,
+[data-combat-speed="instant"] .bw-queue-beam-flash,
+[data-combat-speed="instant"] .bw-shift-insufficient-shake,
+[data-combat-speed="instant"] .bw-shift-alert-pill,
+[data-combat-speed="instant"] .bw-turn-handover-banner {
+  animation: none !important;
+  transform: none !important;
+}
+
+[data-combat-speed="instant"] .bw-stat-delta-float {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: translate(-50%, -10px) !important;
 }
 
 /* 4. Match-Ending Presentation Banners */
@@ -2306,11 +2321,6 @@
     0 0 16px rgba(245, 158, 11, 0.35);
 }
 
-/* 8. Studio Lighting Vignette */
-.studio-lighting-vignette {
-  background: radial-gradient(ellipse at 50% 45%, rgba(255, 255, 255, 0.03) 0%, rgba(0, 0, 0, 0.4) 65%, rgba(0, 0, 0, 0.95) 100%);
-}
-
 /* ============================================================================
    PHASE M1: ARENA OPENING MENU — SCOPED FALLBACK & MOTION FOUNDATION
    Strictly GPU-composited (transform & opacity only); zero global overrides.
@@ -2584,6 +2594,27 @@
 
 .bw-modal-surface {
   animation: bwModalSurfaceIn var(--bw-dur-modal) var(--bw-ease-tactile) both;
+}
+
+/* Subtle antique brass top-edge catchlight on elevated/timber panels & modal headers */
+.bw-panel-catchlight::before,
+.bw-modal-header-catchlight::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 12px;
+  right: 12px;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(240, 200, 105, 0) 0%,
+    rgba(240, 200, 105, 0.55) 28%,
+    rgba(255, 232, 168, 0.72) 50%,
+    rgba(240, 200, 105, 0.55) 72%,
+    rgba(240, 200, 105, 0) 100%
+  );
+  z-index: 1;
 }
 
 /* Shared Arena Button Base & Variants (explicit transition properties only) */
@@ -3963,6 +3994,129 @@
   animation: bwQueueBeamFlash 0.58s ease-out forwards;
 }
 
+@keyframes bwOnlineBgDrift {
+  0% {
+    transform: scale(1.03) translate3d(-0.6%, -0.4%, 0);
+  }
+  100% {
+    transform: scale(1.08) translate3d(0.6%, 0.4%, 0);
+  }
+}
+
+@keyframes bwOnlineBeamSway {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: rotate(-3deg) translateX(-1.5%);
+  }
+  50% {
+    opacity: 0.95;
+    transform: rotate(2deg) translateX(1.5%);
+  }
+}
+
+@keyframes bwOnlineMoteRise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.75);
+  }
+  25% {
+    opacity: 0.7;
+  }
+  75% {
+    opacity: 0.45;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(10px, -42px, 0) scale(1.1);
+  }
+}
+
+@keyframes bwOnlineCardMatchPop {
+  0% {
+    transform: scale(0.95);
+  }
+  50% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.bw-online-bg-drift {
+  animation: bwOnlineBgDrift 28s ease-in-out infinite alternate;
+}
+
+.bw-online-beam-sway {
+  animation: bwOnlineBeamSway 18s ease-in-out infinite;
+}
+
+.bw-online-mote-rise {
+  animation: bwOnlineMoteRise 14s ease-in-out infinite;
+}
+
+.bw-online-card-match-pop {
+  animation: bwOnlineCardMatchPop 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes bwSlotReelSpin {
+  0%,
+  100% {
+    transform: translateY(-6%) scale(1.1);
+  }
+  50% {
+    transform: translateY(6%) scale(1.1);
+  }
+}
+
+.bw-slot-reel-spin {
+  animation: bwSlotReelSpin 0.16s linear infinite;
+}
+
+@keyframes bwSlotBulbChase {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.bw-slot-bulb-chase {
+  animation: bwSlotBulbChase 0.54s ease-in-out infinite;
+}
+
+.bw-slot-lever-pulled {
+  transform: translateY(26px) rotate(18deg) scaleY(0.92);
+}
+
+@keyframes bwTurnHandoverPunch {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.92);
+  }
+  16% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.03);
+  }
+  82% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -56%) scale(0.97);
+  }
+}
+
+.bw-turn-handover-banner {
+  animation: bwTurnHandoverPunch 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bw-phase-start-shift-glow,
   .bw-phase-shift-points-glow,
@@ -3975,7 +4129,34 @@
   .bw-stat-delta-float,
   .bw-queue-dispatch-pulse,
   .bw-queue-card-drop-in,
-  .bw-queue-beam-flash {
+  .bw-queue-beam-flash,
+  .bw-turn-handover-banner,
+  .bw-online-bg-drift,
+  .bw-online-beam-sway,
+  .bw-online-mote-rise,
+  .bw-online-card-match-pop,
+  .bw-slot-reel-spin,
+  .bw-slot-bulb-chase {
     animation: none !important;
   }
+  .bw-stat-delta-float {
+    transform: translate(-50%, -10px) !important;
+  }
+  .bw-slot-lever-pulled {
+    transform: none !important;
+  }
+}
+
+/* Ensure custom-chevron native <select> elements suppress Chromium/WebKit/legacy icons cleanly */
+select.appearance-none {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-image: none !important;
+}
+select.appearance-none::-ms-expand {
+  display: none;
+}
+select.appearance-none::picker-icon {
+  display: none !important;
 }

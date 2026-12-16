@@ -16,6 +16,7 @@ import {
   HelpCircle,
   Settings,
   BookMarked,
+  Globe,
 } from 'lucide-react';
 import { ArenaButton } from '../ui/ArenaButton';
 import { ArenaPanel } from '../ui/ArenaPanel';
@@ -29,6 +30,8 @@ export interface ArenaCommandMenuProps {
   onOpenSettings: () => void;
   /** Opens the Story Mode campaign screen. */
   onOpenStoryMode?: () => void;
+  /** Opens the Online Multiplayer Global Lobby. */
+  onOpenMultiplayer?: () => void;
   /** Contextual active-match resume callback (rendered ONLY when isMatchActive is true). */
   onResumeMatch?: () => void;
   /** Optional quick-start callback when no match is active. */
@@ -49,6 +52,7 @@ export const ArenaCommandMenu: React.FC<ArenaCommandMenuProps> = ({
   onOpenHowToPlay,
   onOpenSettings,
   onOpenStoryMode,
+  onOpenMultiplayer,
   onResumeMatch,
   onQuickStartMatch,
   isMatchActive = false,
@@ -83,7 +87,7 @@ export const ArenaCommandMenu: React.FC<ArenaCommandMenuProps> = ({
             decoding="async"
             draggable={false}
             data-testid="arena-central-logo-img"
-            className="w-[330px] sm:w-[375px] lg:w-[410px] xl:w-[470px] 2xl:w-[540px] max-w-[85vw] h-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.82)]"
+            className="w-[300px] sm:w-[340px] lg:w-[360px] xl:w-[420px] 2xl:w-[500px] max-w-[85vw] h-auto object-contain drop-shadow-[0_12px_28px_rgba(0,0,0,0.82)]"
           />
         </div>
       )}
@@ -91,7 +95,7 @@ export const ArenaCommandMenu: React.FC<ArenaCommandMenuProps> = ({
       <ArenaPanel
         variant="glass"
         padding="md"
-        className="w-full max-w-[310px] xl:max-w-[340px]"
+        className="w-full max-w-[364px] xl:max-w-[388px]"
       >
         <div
           data-testid="arena-command-menu-stack"
@@ -169,60 +173,93 @@ export const ArenaCommandMenu: React.FC<ArenaCommandMenuProps> = ({
             </ArenaButton>
           )}
 
+          {/* Online Multiplayer Global Lobby */}
+          {onOpenMultiplayer && (
+            <ArenaButton
+              variant="secondary"
+              size="md"
+              fullWidth
+              onClick={onOpenMultiplayer}
+              leftIcon={<Globe className="w-4 h-4" aria-hidden="true" />}
+              data-testid="arena-cmd-multiplayer"
+            >
+              MULTIPLAYER
+            </ArenaButton>
+          )}
+
           <div
             className="border-t"
             style={{ borderColor: 'var(--bw-divider-subtle)' }}
             aria-hidden="true"
           />
 
-          {/* Secondary Navigation Stack (Exact Required Order) */}
+          {/* Secondary Navigation Stack (Exact Required Order in compact 2-col grid) */}
           <nav aria-label="Main menu navigation" className="flex flex-col gap-2">
-            <ArenaButton
-              variant="secondary"
-              size="md"
-              fullWidth
-              onClick={onOpenDeckBuilder}
-              leftIcon={<Layers className="w-4 h-4" aria-hidden="true" />}
-              data-testid="arena-cmd-deck-builder"
-            >
-              DECK BUILDER
-            </ArenaButton>
-
-            <ArenaButton
-              variant="secondary"
-              size="md"
-              fullWidth
-              onClick={onOpenCollection}
-              leftIcon={<BookOpen className="w-4 h-4" aria-hidden="true" />}
-              data-testid="arena-cmd-collection"
-            >
-              COLLECTION
-            </ArenaButton>
-
-            {!showFirstLaunchHowToPlay && (
+            <div className="grid grid-cols-2 gap-2">
               <ArenaButton
                 variant="secondary"
                 size="md"
                 fullWidth
-                onClick={onOpenHowToPlay}
-                leftIcon={<HelpCircle className="w-4 h-4" aria-hidden="true" />}
-                data-testid="arena-cmd-how-to-play"
-                data-first-launch-glow="false"
+                onClick={onOpenDeckBuilder}
+                leftIcon={<Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                className="!px-2 text-[11px] sm:text-xs whitespace-nowrap tracking-wide"
+                data-testid="arena-cmd-deck-builder"
               >
-                HOW TO PLAY
+                DECK BUILDER
+              </ArenaButton>
+
+              <ArenaButton
+                variant="secondary"
+                size="md"
+                fullWidth
+                onClick={onOpenCollection}
+                leftIcon={<BookOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                className="!px-2 text-[11px] sm:text-xs whitespace-nowrap tracking-wide"
+                data-testid="arena-cmd-collection"
+              >
+                COLLECTION
+              </ArenaButton>
+            </div>
+
+            {!showFirstLaunchHowToPlay ? (
+              <div className="grid grid-cols-2 gap-2">
+                <ArenaButton
+                  variant="secondary"
+                  size="md"
+                  fullWidth
+                  onClick={onOpenHowToPlay}
+                  leftIcon={<HelpCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                  className="!px-2 text-[11px] sm:text-xs whitespace-nowrap tracking-wide"
+                  data-testid="arena-cmd-how-to-play"
+                  data-first-launch-glow="false"
+                >
+                  HOW TO PLAY
+                </ArenaButton>
+
+                <ArenaButton
+                  variant="secondary"
+                  size="md"
+                  fullWidth
+                  onClick={onOpenSettings}
+                  leftIcon={<Settings className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                  className="!px-2 text-[11px] sm:text-xs whitespace-nowrap tracking-wide"
+                  data-testid="arena-cmd-settings"
+                >
+                  SETTINGS
+                </ArenaButton>
+              </div>
+            ) : (
+              <ArenaButton
+                variant="secondary"
+                size="md"
+                fullWidth
+                onClick={onOpenSettings}
+                leftIcon={<Settings className="w-4 h-4" aria-hidden="true" />}
+                data-testid="arena-cmd-settings"
+              >
+                SETTINGS
               </ArenaButton>
             )}
-
-            <ArenaButton
-              variant="secondary"
-              size="md"
-              fullWidth
-              onClick={onOpenSettings}
-              leftIcon={<Settings className="w-4 h-4" aria-hidden="true" />}
-              data-testid="arena-cmd-settings"
-            >
-              SETTINGS
-            </ArenaButton>
           </nav>
         </div>
       </ArenaPanel>

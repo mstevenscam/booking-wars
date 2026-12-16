@@ -33,7 +33,7 @@ export function isMasterUnlockAllPassword(code: string): boolean {
 
 export interface ArchivePasswordGateProps {
   isUnlocked: boolean;
-  onUnlock: () => void;
+  onUnlock: (verifiedCode?: string) => void;
   onSecretCodeMatch?: () => boolean;
   onMasterUnlockAllCodeMatch?: () => boolean;
   children: React.ReactNode;
@@ -56,9 +56,10 @@ export const ArchivePasswordGate: React.FC<ArchivePasswordGateProps> = ({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (verifyArchiveAccessCode(input)) {
+      const verifiedCode = input.trim();
       setError(null);
       setInput('');
-      onUnlock();
+      onUnlock(verifiedCode);
       return;
     }
     if (isSecretArchivePassword(input) && onSecretCodeMatch?.()) {

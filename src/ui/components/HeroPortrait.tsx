@@ -7,9 +7,10 @@
  */
 
 import React from 'react';
-import { Heart, UserCheck, Flame, Shield, Swords, Wrench, FileCheck, Award } from 'lucide-react';
+import { Flame, Swords, Wrench, FileCheck } from 'lucide-react';
 import { PlayerStateView } from '../types';
 import { getDepartmentColor, getDepartmentDisplayName } from './CardView';
+import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 
 interface HeroPortraitProps {
   player: PlayerStateView;
@@ -34,7 +35,6 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = React.memo(({
   damagePopupText,
   damagePopups,
   isMoraleShockwave = false,
-  isDemoMatch = false
 }) => {
   const [imgError, setImgError] = React.useState(false);
   React.useEffect(() => {
@@ -44,7 +44,6 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = React.memo(({
   const currentHp = player.playerHealth !== undefined ? player.playerHealth : player.morale;
   const maxHp = player.maxPlayerHealth !== undefined ? player.maxPlayerHealth : player.maxMorale;
   const percentage = Math.max(0, Math.min(100, (currentHp / maxHp) * 100));
-  const deptBadgeClass = getDepartmentColor(player.department);
 
   // Character-specific iconic asset
   const HeroIcon = isOpponent ? FileCheck : Wrench;
@@ -123,7 +122,7 @@ export const HeroPortrait: React.FC<HeroPortraitProps> = React.memo(({
         {/* Hero Character Illustrated Portrait or Polished Department Emblem Fallback */}
         {player.portraitUrl && !imgError ? (
           <img 
-            src={player.portraitUrl} 
+            src={resolvePublicAssetUrl(player.portraitUrl)} 
             alt={player.name}
             onError={() => setImgError(true)}
             className="absolute inset-0 w-full h-full object-cover object-top filter contrast-105 select-none pointer-events-none group-hover:scale-105 transition-transform duration-300"

@@ -480,7 +480,7 @@ export const AudioAuditionPanel: React.FC = () => {
                   });
                   const spec = sup.templateId ? SFX_CARD_ID_OVERRIDES[sup.templateId] : null;
                   log(
-                    `Supervisor: ${sup.label} -> ${spec?.filename ?? 'Akali_Play_Stinger.wav'}`
+                    `Supervisor: ${sup.label} -> ${spec?.filename ?? 'Akali_Play_Stinger.m4a'}`
                   );
                 }}
                 className="px-3 py-2 rounded-lg bg-purple-950/60 hover:bg-purple-900/60 border border-purple-500/40 text-xs font-semibold text-left"

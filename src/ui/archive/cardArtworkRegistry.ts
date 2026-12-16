@@ -64,6 +64,41 @@ import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { resolvePermanentImportedArtworkByCardId } from '../permanentImportedPack';
 import { getSecretCardArtworkPath } from '../secretCards';
 
+export const LIVE_CARD_FRONT_ARTWORK = new Map<string, string>();
+export const LIVE_CARD_BACK_ARTWORK = new Map<string, string>();
+
+export function registerLiveCardArtwork(
+  cardId: string,
+  frontUrl: string | null,
+  backUrl?: string | null
+): void {
+  const trimmedId = (cardId || '').trim();
+  if (!trimmedId) return;
+
+  if (frontUrl && frontUrl.trim().length > 0) {
+    LIVE_CARD_FRONT_ARTWORK.set(trimmedId, frontUrl.trim());
+  } else {
+    LIVE_CARD_FRONT_ARTWORK.delete(trimmedId);
+  }
+
+  if (backUrl && backUrl.trim().length > 0) {
+    LIVE_CARD_BACK_ARTWORK.set(trimmedId, backUrl.trim());
+  } else {
+    LIVE_CARD_BACK_ARTWORK.delete(trimmedId);
+  }
+}
+
+export function clearLiveCardArtworkRegistry(): void {
+  LIVE_CARD_FRONT_ARTWORK.clear();
+  LIVE_CARD_BACK_ARTWORK.clear();
+}
+
+export function resolveLiveCardBackArtwork(cardId: string): string | null {
+  const trimmedId = (cardId || '').trim();
+  if (!trimmedId) return null;
+  return LIVE_CARD_BACK_ARTWORK.get(trimmedId) ?? null;
+}
+
 export function resolveCardArtwork(
   cardIdOrTemplateId: string,
   existingImageUrl?: string
@@ -82,6 +117,10 @@ export function resolveCardArtwork(
   const permanentUrl = resolvePermanentImportedArtworkByCardId(cardIdOrTemplateId, 'FRONT');
   if (permanentUrl) {
     return permanentUrl;
+  }
+  const trimmedId = (cardIdOrTemplateId || '').trim();
+  if (trimmedId) {
+    return LIVE_CARD_FRONT_ARTWORK.get(trimmedId) ?? null;
   }
   return null;
 }

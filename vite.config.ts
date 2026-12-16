@@ -10,6 +10,19 @@ export default defineConfig(({command}) => {
   return {
     base,
     plugins: [react(), tailwindcss()],
+    build: {
+      sourcemap: false,
+      rolldownOptions: {
+        output: {
+          minify: {
+            compress: {
+              dropConsole: true,
+              dropDebugger: true,
+            },
+          },
+        },
+      },
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

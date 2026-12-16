@@ -94,8 +94,9 @@ export const ArenaPanel: React.FC<ArenaPanelProps> = ({
         ...style,
       }}
       className={[
-        'border',
+        'relative border',
         variant === 'glass' ? 'backdrop-blur-md' : '',
+        variant === 'elevated' || variant === 'timber' ? 'bw-panel-catchlight' : '',
         PADDING_CLASS[padding],
         className,
       ]

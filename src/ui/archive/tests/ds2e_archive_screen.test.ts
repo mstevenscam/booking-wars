@@ -1,7 +1,8 @@
 /**
  * Phase DS-2E Behavioral & Contract Verification Tests
  * Validates CardArchiveScreen integration with DS-1 & DS-2A primitives,
- * preservation of 3 tabs, 4 telemetry metrics, search/select filters,
+ * preservation of 5 tabs (including Player Data & Telemetry and Live Drops & Packs),
+ * 4 telemetry metrics, search/select filters,
  * hidden .json backup restore input, scroll_fix contract, and zero transition-all.
  */
 
@@ -13,7 +14,7 @@ import React from 'react';
 import ReactDOMServer from 'react-dom/server';
 import { CardArchiveScreen } from '../../screens/CardArchiveScreen';
 
-test('CardArchiveScreen renders with DS-1/DS-2A primitives, max-w-7xl shell, 4 telemetry metrics, 3 accessible tabs, and search/filter controls', () => {
+test('CardArchiveScreen renders with DS-1/DS-2A primitives, max-w-7xl shell, 4 telemetry metrics, 5 accessible tabs, and search/filter controls', () => {
   const html = ReactDOMServer.renderToStaticMarkup(
     React.createElement(CardArchiveScreen)
   );
@@ -38,14 +39,16 @@ test('CardArchiveScreen renders with DS-1/DS-2A primitives, max-w-7xl shell, 4 t
   assert.ok(html.includes('IndexedDB Footprint'));
   assert.ok(html.includes('bw-font-mono'));
 
-  // Accessible ArenaTabs (3 tabs)
+  // Accessible ArenaTabs (5 tabs including hidden Player Data & Telemetry and Live Drops & Packs)
   assert.ok(html.includes('role="tablist"'));
   assert.ok(html.includes('aria-label="Archive sections"'));
   const tabMatches = html.match(/role="tab"/g) ?? [];
-  assert.equal(tabMatches.length, 3, 'Must render all 3 Archive tabs');
+  assert.equal(tabMatches.length, 5, 'Must render all 5 Archive tabs');
   assert.ok(html.includes('Historical Card Scans'));
   assert.ok(html.includes('Digital Playable Variations'));
   assert.ok(html.includes('Photoshop Templates'));
+  assert.ok(html.includes('Player Data &amp; Telemetry'));
+  assert.ok(html.includes('Live Drops &amp; Packs'));
 
   // Search & 4 ArenaSelect filters
   assert.ok(html.includes('aria-label="Search archive records"'));

@@ -617,11 +617,11 @@ describe('Post-Remediation Audio System & Controls (Workstreams B–H)', () => {
     const s5 = resolveShiftDeploySpec(5);
     const s8 = resolveShiftDeploySpec(8);
     const s10 = resolveShiftDeploySpec(10);
-    assert.strictEqual(s1.filename, 'AV_AllianceArrows_Impact.wav');
-    assert.strictEqual(s2.filename, 'AV_AllianceArrows_Impact.wav');
-    assert.strictEqual(s5.filename, 'AV_HordeArrows_Impact.wav');
-    assert.strictEqual(s8.filename, 'RockElemental_Underlay_Attack.wav');
-    assert.strictEqual(s10.filename, 'HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.wav');
+    assert.strictEqual(s1.filename, 'AV_AllianceArrows_Impact.m4a');
+    assert.strictEqual(s2.filename, 'AV_AllianceArrows_Impact.m4a');
+    assert.strictEqual(s5.filename, 'AV_HordeArrows_Impact.m4a');
+    assert.strictEqual(s8.filename, 'RockElemental_Underlay_Attack.m4a');
+    assert.strictEqual(s10.filename, 'HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.m4a');
     assert.ok(s10.gain > s8.gain && s8.gain > s5.gain && s5.gain > s2.gain);
 
     // Attack launch rotating pool produces 3 distinct variants
@@ -657,16 +657,16 @@ describe('Post-Remediation Audio System & Controls (Workstreams B–H)', () => {
         abilityName: card.abilityName,
       });
       assert.ok(spec.assetPath.startsWith('/assets/audio/effect/'));
-      assert.ok(spec.filename.endsWith('.wav'));
+      assert.ok(spec.filename.endsWith('.m4a'));
     }
 
     // Specific Official Set 1 Card-ID overrides
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-001'].filename, 'Amara_Play_Stinger.wav');
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-002'].filename, 'Amet_Play_Stinger.wav');
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-004'].filename, 'Alexstrasza_Play_Stinger.wav');
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-007'].filename, 'FourHooves_C_Attack.wav');
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-014'].filename, 'Underwater_Scooter_Underlay_Attack.wav');
-    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-022'].filename, 'HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.wav');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-001'].filename, 'Amara_Play_Stinger.m4a');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-002'].filename, 'Amet_Play_Stinger.m4a');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-004'].filename, 'Alexstrasza_Play_Stinger.m4a');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-007'].filename, 'FourHooves_C_Attack.m4a');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-014'].filename, 'Underwater_Scooter_Underlay_Attack.m4a');
+    assert.strictEqual(SFX_CARD_ID_OVERRIDES['bw-s1-022'].filename, 'HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.m4a');
 
     // Imported card fallbacks (Supervisor + standard Character + Equipment + Policy + Incident)
     assert.strictEqual(
@@ -732,7 +732,7 @@ describe('Post-Remediation Audio System & Controls (Workstreams B–H)', () => {
     // 1. Valid WAV asset decodes & plays via AudioBufferSourceNode
     manager.playDirectStrike('ds-lib-1');
     await new Promise((r) => setTimeout(r, 10));
-    assert.ok(fetchedUrls.some((u) => u.includes('HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.wav')));
+    assert.ok(fetchedUrls.some((u) => u.includes('HeroSkin_MechaIllidan_10l_SocketIn_FX_Impact_Sound.m4a')));
     assert.ok(bufferSourcesStarted >= 1, 'Decoded WAV should play via buffer source');
     assert.strictEqual(manager.getLastPlayedSfxSpec()?.soundId, 'direct_strike');
 
@@ -742,7 +742,7 @@ describe('Post-Remediation Audio System & Controls (Workstreams B–H)', () => {
     await new Promise((r) => setTimeout(r, 10));
     assert.ok(recordedTones.length > tonesBeforeFallback, 'Missing WAV should trigger V1 synth fallback');
     assert.strictEqual(
-      manager.getLibraryPlayer().isAssetFailed('/assets/audio/effect/AV_HordeArrows_Impact.wav'),
+      manager.getLibraryPlayer().isAssetFailed('/assets/audio/effect/AV_HordeArrows_Impact.m4a'),
       true
     );
 

@@ -89,6 +89,7 @@ import {
 import { ArenaButton } from '../components/ui/ArenaButton';
 import { ArenaModal } from '../components/ui/ArenaModal';
 import { ArenaPanel } from '../components/ui/ArenaPanel';
+import { accountClient } from '../multiplayer/accountClient';
 
 export const DEFAULT_STORY_CAMPAIGN_ID = 'fall-of-the-booking-centre';
 
@@ -513,8 +514,16 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
     isLocked: boolean;
     lockedHint?: string;
   } | null>(null);
-  const [playerNameInput, setPlayerNameInput] = useState<string>('');
+  const [playerNameInput, setPlayerNameInput] = useState<string>(() => {
+    return (
+      accountClient
+        .getSnapshot()
+        .profile?.displayTag?.slice(0, STORY_PLAYER_NAME_MAX_LENGTH) ?? ''
+    );
+  });
   const [playerNameError, setPlayerNameError] = useState<string | null>(null);
+  const [isNameModalDismissed, setIsNameModalDismissed] = useState<boolean>(false);
+  const hasEditedNameRef = useRef<boolean>(false);
   const [isNewCampaignModalOpen, setIsNewCampaignModalOpen] = useState<boolean>(false);
   const [isSynopsisOpen, setIsSynopsisOpen] = useState<boolean>(false);
   const [isMobileUtilityOpen, setIsMobileUtilityOpen] = useState<boolean>(false);
@@ -582,6 +591,15 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
     () => resolveStoryNameGateState(progressRecord),
     [progressRecord]
   );
+
+  useEffect(() => {
+    return accountClient.subscribe((snap) => {
+      if (hasEditedNameRef.current) return;
+      const tag = snap.profile?.displayTag?.slice(0, STORY_PLAYER_NAME_MAX_LENGTH) ?? '';
+      if (!tag) return;
+      setPlayerNameInput((prev) => (prev.trim().length === 0 ? tag : prev));
+    });
+  }, []);
 
   const guideCharacter = useMemo(() => {
     const guideId = campaign?.guideCharacterId;
@@ -780,7 +798,11 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
   }, [campaign, evaluation, briefingTarget]);
 
   const openEncounterBriefing = (stage: StoryStage, encounter: StoryEncounter) => {
-    if (!campaign || nameGateState.mode !== 'LOCKED') return;
+    if (!campaign) return;
+    if (nameGateState.mode !== 'LOCKED') {
+      setIsNameModalDismissed(false);
+      return;
+    }
     if (stage.actLabel) {
       setSelectedActKey(stage.actLabel.trim().toUpperCase());
     }
@@ -926,7 +948,11 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
   };
 
   const handleContinueCampaign = () => {
-    if (!campaign || !evaluation || nameGateState.mode !== 'LOCKED') return;
+    if (!campaign || !evaluation) return;
+    if (nameGateState.mode !== 'LOCKED') {
+      setIsNameModalDismissed(false);
+      return;
+    }
     const recommended = getRecommendedTargetForCampaign(campaign, evaluation);
     if (recommended) {
       openEncounterBriefing(recommended.stage, recommended.encounter);
@@ -980,7 +1006,13 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
     if (!campaign) return;
     progressService.resetCampaignProgress(campaign.id);
     resetBriefingModalState();
-    setPlayerNameInput('');
+    hasEditedNameRef.current = false;
+    setIsNameModalDismissed(false);
+    setPlayerNameInput(
+      accountClient
+        .getSnapshot()
+        .profile?.displayTag?.slice(0, STORY_PLAYER_NAME_MAX_LENGTH) ?? ''
+    );
     setPlayerNameError(null);
     setStageExpandOverrides({});
     setFocusedMapStageId(null);
@@ -1286,6 +1318,26 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
                 <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Start New Campaign</span>
               </button>
+            </div>
+          )}
+
+          {nameGateState.mode !== 'LOCKED' && isNameModalDismissed && (
+            <div
+              data-testid="story-signin-banner"
+              className="rounded-xl border border-amber-400/55 bg-amber-950/35 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            >
+              <span className="text-amber-100 font-medium">
+                Previewing Campus Map — lock in your Clerk Name before launching an encounter.
+              </span>
+              <ArenaButton
+                variant="primary"
+                size="sm"
+                onClick={() => setIsNameModalDismissed(false)}
+              >
+                {nameGateState.mode === 'LEGACY_REGISTRATION'
+                  ? 'Register Staff Badge'
+                  : 'Complete Shift Sign-In'}
+              </ArenaButton>
             </div>
           )}
 
@@ -1739,13 +1791,14 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
       />
 
       {/* Campaign Check-In / One-Time Legacy Name Registration Modal */}
-      {nameGateState.mode !== 'LOCKED' && (
+      {nameGateState.mode !== 'LOCKED' && !isNameModalDismissed && (
         <ArenaModal
           isOpen
-          onClose={() => {}}
-          closeOnBackdropClick={false}
-          closeOnEscape={false}
-          showCloseButton={false}
+          onClose={() => setIsNameModalDismissed(true)}
+          closeOnBackdropClick
+          closeOnEscape
+          showCloseButton
+          closeLabel="Preview campus map"
           size="md"
           icon={<Sparkles className="w-4 h-4 text-purple-300" aria-hidden="true" />}
           title={
@@ -1815,6 +1868,7 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
                 maxLength={STORY_PLAYER_NAME_MAX_LENGTH}
                 value={playerNameInput}
                 onChange={(e) => {
+                  hasEditedNameRef.current = true;
                   setPlayerNameInput(e.target.value);
                   if (playerNameError) setPlayerNameError(null);
                 }}
@@ -1833,14 +1887,24 @@ export const StoryModeScreen: React.FC<StoryModeScreenProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <ArenaButton
-                variant="utility"
-                size="sm"
-                onClick={() => onNavigate('MAIN_MENU')}
-                data-testid="story-setup-main-menu-btn"
-              >
-                Main Menu
-              </ArenaButton>
+              <div className="flex items-center gap-2">
+                <ArenaButton
+                  variant="utility"
+                  size="sm"
+                  onClick={() => onNavigate('MAIN_MENU')}
+                  data-testid="story-setup-main-menu-btn"
+                >
+                  Main Menu
+                </ArenaButton>
+                <ArenaButton
+                  variant="utility"
+                  size="sm"
+                  onClick={() => setIsNameModalDismissed(true)}
+                  data-testid="story-setup-preview-map-btn"
+                >
+                  Preview Map
+                </ArenaButton>
+              </div>
               <ArenaButton
                 variant="primary"
                 size="md"
@@ -1917,8 +1981,17 @@ const ComicBriefingGate: React.FC<{
   if (phase === 'comic') {
     return (
       <div className="space-y-2" data-testid="story-briefing-comic">
-        <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-          Mission Briefing — {scene.title}
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+            Mission Briefing — {scene.title}
+          </div>
+          <button
+            type="button"
+            onClick={() => setPhase('roster')}
+            className="text-[10px] font-bold text-slate-400 hover:text-amber-200 transition-colors cursor-pointer"
+          >
+            Collapse Intro
+          </button>
         </div>
         <ComicStoryModalPlayer
           key={`comic-${revisit}`}
@@ -2186,60 +2259,7 @@ export const EncounterBriefingModal: React.FC<EncounterBriefingModalProps> = ({
           </div>
         </div>
 
-        <ComicBriefingGate scene={comicScene} onOpenDeckBuilder={onOpenDeckBuilder} />
-
-        {/* Narrative Briefing / Pre-Match Dialogue */}
-        {!comicScene && dialogueLines.length > 0 && (
-          <div className="space-y-2">
-            <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
-              Mission Briefing
-            </div>
-            <div className="space-y-2">
-              {dialogueLines.map((line, i) => {
-                const speaker = line.speakerId ? campaign.characters[line.speakerId] : undefined;
-                const speakerPortrait = speaker
-                  ? resolveStoryUx2Portrait(campaign.id, speaker, line.expression)
-                  : null;
-                const isGuide = Boolean(
-                  campaign.guideCharacterId && line.speakerId === campaign.guideCharacterId
-                );
-                return (
-                  <div
-                    key={`${line.speakerId ?? 'narrator'}-${i}`}
-                    data-speaker-id={line.speakerId ?? 'narrator'}
-                    className={`rounded-lg border px-3.5 py-2.5 text-xs flex items-start gap-3 ${
-                      isGuide
-                        ? 'border-purple-500/45 bg-purple-950/30'
-                        : 'border-slate-800 bg-slate-950/65'
-                    }`}
-                  >
-                    {speaker && speakerPortrait && (
-                      <StoryCharacterPortrait
-                        portrait={speakerPortrait}
-                        alt={`${speaker.name} portrait`}
-                        className={`w-10 h-10 rounded-lg border text-xs shrink-0 ${
-                          isGuide ? 'border-amber-400/60' : 'border-amber-400/40'
-                        }`}
-                      />
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <div
-                        className={`font-bold mb-0.5 ${
-                          isGuide ? 'text-purple-200' : 'text-amber-200'
-                        }`}
-                      >
-                        {speaker ? `${speaker.name} — ${speaker.title}` : 'Dispatch Log'}
-                      </div>
-                      <p className="text-slate-200 leading-relaxed">&ldquo;{line.text}&rdquo;</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* HYBRID Player Deck Selection Section */}
+        {/* HYBRID Player Deck Selection Section — Positioned above briefing gate so active roster is always visible */}
         <div className="rounded-xl border border-amber-500/35 bg-slate-900/75 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -2390,6 +2410,59 @@ export const EncounterBriefingModal: React.FC<EncounterBriefingModalProps> = ({
             </div>
           )}
         </div>
+
+        <ComicBriefingGate scene={comicScene} onOpenDeckBuilder={onOpenDeckBuilder} />
+
+        {/* Narrative Briefing / Pre-Match Dialogue */}
+        {!comicScene && dialogueLines.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+              Mission Briefing
+            </div>
+            <div className="space-y-2">
+              {dialogueLines.map((line, i) => {
+                const speaker = line.speakerId ? campaign.characters[line.speakerId] : undefined;
+                const speakerPortrait = speaker
+                  ? resolveStoryUx2Portrait(campaign.id, speaker, line.expression)
+                  : null;
+                const isGuide = Boolean(
+                  campaign.guideCharacterId && line.speakerId === campaign.guideCharacterId
+                );
+                return (
+                  <div
+                    key={`${line.speakerId ?? 'narrator'}-${i}`}
+                    data-speaker-id={line.speakerId ?? 'narrator'}
+                    className={`rounded-lg border px-3.5 py-2.5 text-xs flex items-start gap-3 ${
+                      isGuide
+                        ? 'border-purple-500/45 bg-purple-950/30'
+                        : 'border-slate-800 bg-slate-950/65'
+                    }`}
+                  >
+                    {speaker && speakerPortrait && (
+                      <StoryCharacterPortrait
+                        portrait={speakerPortrait}
+                        alt={`${speaker.name} portrait`}
+                        className={`w-10 h-10 rounded-lg border text-xs shrink-0 ${
+                          isGuide ? 'border-amber-400/60' : 'border-amber-400/40'
+                        }`}
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div
+                        className={`font-bold mb-0.5 ${
+                          isGuide ? 'text-purple-200' : 'text-amber-200'
+                        }`}
+                      >
+                        {speaker ? `${speaker.name} — ${speaker.title}` : 'Dispatch Log'}
+                      </div>
+                      <p className="text-slate-200 leading-relaxed">&ldquo;{line.text}&rdquo;</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {comicScene && dialogueLines.length > 0 && (
           <details

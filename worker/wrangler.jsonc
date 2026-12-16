@@ -1,0 +1,40 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/configuration/",
+  "name": "booking-wars-arena",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "BOOKING_WARS_DB",
+      "database_name": "booking-wars-db",
+      "database_id": "d99a5719-cd42-4dc0-a994-ea2762de3b5a"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "GLOBAL_LOBBY",
+        "class_name": "GlobalLobbyDO"
+      },
+      {
+        "name": "MATCH_ROOM",
+        "class_name": "MatchRoomDO"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "GlobalLobbyDO",
+        "MatchRoomDO"
+      ]
+    }
+  ]
+}

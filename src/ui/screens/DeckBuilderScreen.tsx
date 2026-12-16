@@ -594,6 +594,23 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    if ((!showSwitchWarning && !showStarterResetModal) || inspectedCardState) return;
+    if (typeof window === 'undefined') return;
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        if (showStarterResetModal) {
+          setShowStarterResetModal(false);
+        } else if (showSwitchWarning) {
+          setShowSwitchWarning(false);
+          setPendingSwitchDeckId(null);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showSwitchWarning, showStarterResetModal, inspectedCardState]);
+
   const showToast = (msg: string) => {
     if (toastTimerRef.current !== null) {
       clearTimeout(toastTimerRef.current);
@@ -1150,7 +1167,17 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
       {/* Unsaved Changes Confirmation Modal (Preserved Untouched per DS-2D Scope) */}
       {showSwitchWarning && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Unsaved Roster Modifications"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              handleCancelSwitch();
+            }
+          }}
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+        >
           <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 max-w-md w-full shadow-2xl space-y-4">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-400">
@@ -1165,14 +1192,16 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
             </div>
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
               <button
+                type="button"
                 onClick={handleCancelSwitch}
-                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors"
+                className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition-colors cursor-pointer"
               >
                 Keep Editing
               </button>
               <button
+                type="button"
                 onClick={handleConfirmDiscardSwitch}
-                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors shadow"
+                className="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-colors shadow cursor-pointer"
               >
                 Discard & Switch
               </button>
@@ -1187,6 +1216,11 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
           role="dialog"
           aria-modal="true"
           aria-label="Reset Default Starter Roster"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowStarterResetModal(false);
+            }
+          }}
           className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-xs flex items-center justify-center p-4"
         >
           <div className="bg-slate-900 border border-amber-500/40 rounded-2xl p-5 max-w-md w-full shadow-2xl space-y-4">
@@ -1286,7 +1320,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                     type="text"
                     size="sm"
                     aria-label="Search deck catalog"
-                    placeholder="Search name, ability, keyword..."
+                    placeholder="Search cards, keywords..."
                     value={searchQuery}
                     onChange={(val) => setSearchQuery(val)}
                     leadingContent={<Search className="w-3.5 h-3.5" aria-hidden="true" />}
@@ -1420,8 +1454,10 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                         )}
 
                         {!isStoryLocked && isMaxed && (
-                          <div className="absolute inset-0 bg-slate-950/60 rounded-xl pointer-events-none flex items-center justify-center">
-                            <ArenaStatusBadge status="active">MAX COPIES</ArenaStatusBadge>
+                          <div className="pointer-events-none absolute top-1.5 left-1.5 z-10">
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-gradient-to-b from-amber-300 to-amber-500 text-slate-950 border border-amber-100/80 text-[9px] font-black uppercase tracking-wider shadow-md">
+                              MAX {maxCopies}/{maxCopies}
+                            </span>
                           </div>
                         )}
                       </div>
@@ -1457,17 +1493,17 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
           </div>
         </ArenaPanel>
 
-        {/* RIGHT PANE: Current Deck Roster & Analytics (Sticky on desktop while scrolling catalog) */}
+        {/* RIGHT PANE: Current Deck Roster & Analytics (Sticky on desktop without nested outer scroll) */}
         <ArenaPanel
           variant="elevated"
           padding="md"
           data-testid="deckbuilder-saved-roster-panel"
-          className="w-full lg:w-96 flex flex-col justify-between shrink-0 lg:sticky lg:top-4 lg:self-start lg:max-h-[calc(100vh-5.5rem)] lg:overflow-y-auto"
+          className="w-full lg:w-96 flex flex-col justify-between shrink-0 lg:sticky lg:top-3 lg:self-start lg:h-[calc(100vh-4.75rem)] lg:min-h-[480px] lg:overflow-hidden"
         >
-          <div className="flex flex-col">
+          <div className="flex flex-col flex-1 min-h-0">
             {/* Deck Selector & Management Bar */}
             <div
-              className="space-y-2.5 pb-3.5 border-b"
+              className="space-y-2 pb-2.5 border-b shrink-0"
               style={{ borderColor: 'var(--bw-divider-subtle)' }}
             >
               {/* Storage Mode Notice */}
@@ -1588,7 +1624,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
             {/* Shift Roster Header & Status Indicator */}
             <div
-              className="flex items-center justify-between py-3 border-b"
+              className="flex items-center justify-between py-2 border-b shrink-0"
               style={{ borderColor: 'var(--bw-divider-subtle)' }}
             >
               <div className="flex flex-wrap items-center gap-2">
@@ -1662,14 +1698,14 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
             {/* Shift Length Curve Histogram */}
             <div
-              className="my-3 p-3 rounded-lg border"
+              className="my-2 p-2.5 rounded-lg border shrink-0"
               style={{
                 backgroundColor: 'var(--bw-surface-obsidian)',
                 borderColor: 'var(--bw-border-iron)',
               }}
             >
               <div
-                className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.08em] mb-2"
+                className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.08em] mb-1.5"
                 style={{ color: 'var(--bw-text-muted)' }}
               >
                 <span className="flex items-center gap-1.5">
@@ -1684,11 +1720,11 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                   Avg: {deckStats.averageShift}
                 </span>
               </div>
-              <div className="flex items-end justify-between gap-2 pt-1">
+              <div className="flex items-end justify-between gap-2 pt-0.5">
                 {Object.entries(costCurve).map(([cost, count]) => {
                   const heightPercent = Math.max(10, (count / maxCurveValue) * 100);
                   return (
-                    <div key={cost} className="flex-1 flex flex-col items-center gap-1">
+                    <div key={cost} className="flex-1 flex flex-col items-center gap-0.5">
                       <span
                         className="bw-font-mono text-[10px] font-bold"
                         style={{ color: 'var(--bw-text-primary)' }}
@@ -1696,7 +1732,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
                         {count}
                       </span>
                       <div
-                        className="w-full rounded-t overflow-hidden h-10 flex items-end"
+                        className="w-full rounded-t overflow-hidden h-8 flex items-end"
                         style={{ backgroundColor: 'var(--bw-surface-iron-900)' }}
                       >
                         <div
@@ -1721,7 +1757,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
               {/* Compact Roster Type Mix Strip */}
               <div
                 data-testid="deckbuilder-type-breakdown"
-                className="mt-2.5 pt-2 border-t flex flex-wrap items-center justify-between gap-1.5 text-[10px] bw-font-mono"
+                className="mt-2 pt-1.5 border-t flex flex-wrap items-center justify-between gap-1.5 text-[10px] bw-font-mono"
                 style={{ borderColor: 'var(--bw-divider-subtle)', color: 'var(--bw-text-secondary)' }}
               >
                 <span>Char {deckStats.typeCounts.CHARACTER}</span>
@@ -1758,7 +1794,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
             )}
             <div
               data-testid="deckbuilder-active-roster-list"
-              className="max-h-72 lg:max-h-[calc(100vh-29rem)] min-h-[160px] overflow-y-auto space-y-1.5 pr-1"
+              className="max-h-72 lg:max-h-none lg:flex-1 min-h-[120px] overflow-y-auto space-y-1.5 pr-1"
             >
               {Object.keys(deck).length === 0 ? (
                 <div
@@ -1944,7 +1980,7 @@ export const DeckBuilderScreen: React.FC<DeckBuilderScreenProps> = ({
 
           {/* Save & Validation Footer */}
           <div
-            className="mt-3 pt-3 border-t space-y-2 shrink-0"
+            className="mt-2.5 pt-2.5 border-t space-y-2 shrink-0"
             style={{ borderColor: 'var(--bw-divider-subtle)' }}
           >
             <ArenaButton

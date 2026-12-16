@@ -13,8 +13,8 @@
  */
 
 import React, { useState, useEffect, useRef } from 'react';
-import { VisualScreenType, VisualGameState, AIDifficulty, BattlefieldTheme, BattlefieldSelection } from './ui/types';
-import { liveGameController, LiveGameController, executeAppLaunchMatch, MatchManifestSnapshot } from './ui/archive/matchBridge';
+import { VisualScreenType, VisualGameState, AIDifficulty, BattlefieldSelection } from './ui/types';
+import { liveGameController, LiveGameController, executeAppLaunchMatch } from './ui/archive/matchBridge';
 import { savedDeckService, SavedDeckService, SavedDeck } from './ui/archive/savedDeckService';
 import { settingsService } from './ui/settingsService';
 import { audioManager } from './ui/audio/audioManager';
@@ -26,13 +26,29 @@ import {
 } from './ui/components/arena/openingIntroStorage';
 import { BattlefieldScreen } from './ui/screens/BattlefieldScreen';
 import { MainMenuScreen } from './ui/screens/MainMenuScreen';
-import { DEFAULT_STORY_CAMPAIGN_ID, StoryModeScreen } from './ui/screens/StoryModeScreen';
-import { DeckBuilderScreen, StoryDeckBuilderContext } from './ui/screens/DeckBuilderScreen';
-import { CardCollectionScreen } from './ui/screens/CardCollectionScreen';
-import { CardArchiveScreen } from './ui/screens/CardArchiveScreen';
+import type { StoryDeckBuilderContext } from './ui/screens/DeckBuilderScreen';
 import { ArchivePasswordGate } from './ui/components/ArchivePasswordGate';
-import { SettingsScreen } from './ui/screens/SettingsScreen';
-import { CommandCenterScreen } from './ui/screens/CommandCenterScreen';
+
+const DEFAULT_STORY_CAMPAIGN_ID = 'fall-of-the-booking-centre';
+
+const StoryModeScreen = React.lazy(() =>
+  import('./ui/screens/StoryModeScreen').then((m) => ({ default: m.StoryModeScreen }))
+);
+const DeckBuilderScreen = React.lazy(() =>
+  import('./ui/screens/DeckBuilderScreen').then((m) => ({ default: m.DeckBuilderScreen }))
+);
+const CardCollectionScreen = React.lazy(() =>
+  import('./ui/screens/CardCollectionScreen').then((m) => ({ default: m.CardCollectionScreen }))
+);
+const CardArchiveScreen = React.lazy(() =>
+  import('./ui/screens/CardArchiveScreen').then((m) => ({ default: m.CardArchiveScreen }))
+);
+const SettingsScreen = React.lazy(() =>
+  import('./ui/screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen }))
+);
+const CommandCenterScreen = React.lazy(() =>
+  import('./ui/screens/CommandCenterScreen').then((m) => ({ default: m.CommandCenterScreen }))
+);
 import {
   ActiveStorySession,
   CampaignRegistry,
@@ -62,11 +78,37 @@ import {
 } from './ui/secretCardUnlockService';
 import { SecretCardRevealModal } from './ui/components/SecretCardRevealModal';
 import { ensureExistingPlaceholderLoreMigrated } from './ui/archive/defaultLorePhrases';
-import { AlertCircle, X } from 'lucide-react';
+import { liveCardClient } from './ui/archive/liveCardClient';
+import {
+  clearActiveMatchSession,
+  loadActiveMatchSession,
+  saveActiveMatchSession,
+  type StoredActiveMatchSession,
+} from './ui/multiplayer/config';
+import { remoteMatchController } from './ui/multiplayer/multiplayerClient';
+import { accountClient, type AccountSnapshot } from './ui/multiplayer/accountClient';
+import {
+  CLOUD_SAVE_LOCAL_KEYS,
+  flushCloudSyncNow,
+  scheduleCloudSync,
+} from './ui/multiplayer/cloudSaveService';
+import { FirstTimeLoginModal } from './ui/components/auth/FirstTimeLoginModal';
+import { ArenaModal } from './ui/components/ui/ArenaModal';
+import { ArenaButton } from './ui/components/ui/ArenaButton';
+import { AlertCircle, AlertTriangle, X } from 'lucide-react';
 
-const AudioAuditionPanel = React.lazy(() =>
-  import('./ui/audio/AudioAuditionPanel').then((m) => ({ default: m.AudioAuditionPanel }))
+const MultiplayerLobbyScreen = React.lazy(() =>
+  import('./ui/screens/MultiplayerLobbyScreen').then((m) => ({
+    default: m.MultiplayerLobbyScreen,
+  }))
 );
+
+const AudioAuditionPanel: React.ComponentType =
+  import.meta.env && import.meta.env.DEV
+    ? React.lazy(() =>
+        import('./ui/audio/AudioAuditionPanel').then((m) => ({ default: m.AudioAuditionPanel }))
+      )
+    : () => null;
 
 /**
  * Visibility predicate for the floating App-level Story persistence warning toast.
@@ -365,6 +407,7 @@ export function resolveStoryDeckBuilderContext(params: {
 
 export default function App() {
   const [archiveUnlocked, setArchiveUnlocked] = useState(false);
+  const [archiveAccessCode, setArchiveAccessCode] = useState<string>('');
   const isDevAuditionMode =
     import.meta.env.DEV &&
     typeof window !== 'undefined' &&
@@ -388,9 +431,17 @@ export default function App() {
 
   const [activeScreen, setActiveScreen] = useState<VisualScreenType>('MAIN_MENU');
   const [gameState, setGameState] = useState<VisualGameState>(liveGameController.getState());
+  const [remoteGameState, setRemoteGameState] = useState<VisualGameState>(
+    remoteMatchController.getState()
+  );
+  const [activeOnlineSession, setActiveOnlineSession] =
+    useState<StoredActiveMatchSession | null>(null);
+  const [resumableOnlineSession, setResumableOnlineSession] =
+    useState<StoredActiveMatchSession | null>(() => loadActiveMatchSession());
   const [launchModalError, setLaunchModalError] = useState<{ title: string; errors: string[] } | null>(null);
   const [activeStorySession, setActiveStorySession] = useState<ActiveStorySession | null>(null);
   const [lastStoryOutcome, setLastStoryOutcome] = useState<StoryOutcomeSummary | null>(null);
+  const [storyTokensAwarded, setStoryTokensAwarded] = useState<number | null>(null);
   const [storyPersistenceWarning, setStoryPersistenceWarning] = useState<string | null>(null);
   const [pendingStoryBriefing, setPendingStoryBriefing] = useState<{
     stageId: string;
@@ -399,6 +450,7 @@ export default function App() {
   const [storyRetryError, setStoryRetryError] = useState<string | null>(null);
   const [isRetryingStoryEncounter, setIsRetryingStoryEncounter] = useState<boolean>(false);
   const [pendingStoryNavScreen, setPendingStoryNavScreen] = useState<VisualScreenType | null>(null);
+  const [pendingOnlineNavScreen, setPendingOnlineNavScreen] = useState<VisualScreenType | null>(null);
   const [storyDeckBuilderReturnTarget, setStoryDeckBuilderReturnTarget] = useState<{
     campaignId?: string;
     stageId: string;
@@ -408,6 +460,20 @@ export default function App() {
   } | null>(null);
   const isDeployingRef = useRef<boolean>(false);
   const recordedMatchIdsRef = useRef<Set<string>>(new Set());
+  const refreshedOnlineMatchIdsRef = useRef<Set<string>>(new Set());
+  const activeStoryMatchIdRef = useRef<string | null>(null);
+  activeStoryMatchIdRef.current = activeStorySession?.matchId ?? null;
+  const suppressCloudSyncRef = useRef<boolean>(false);
+  const prevScreenRef = useRef<VisualScreenType>(activeScreen);
+  const [accountSnap, setAccountSnap] = useState<AccountSnapshot>(() =>
+    accountClient.getSnapshot()
+  );
+  const appSessionStartRef = useRef<number>(Date.now());
+  const activeScreenRef = useRef<VisualScreenType>(activeScreen);
+  const prevAccountStatusRef = useRef<AccountSnapshot['status']>(accountSnap.status);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const hasAutoOpenedAuthRef = useRef<boolean>(false);
+  const [cloudSyncGeneration, setCloudSyncGeneration] = useState<number>(0);
   const lastLaunchConfigRef = useRef<{
     deckId?: string;
     difficulty: AIDifficulty;
@@ -416,6 +482,8 @@ export default function App() {
     difficulty: 'TECHNOLOGIST',
     battlefield: 'RANDOM',
   });
+
+  const displayedGameState = activeOnlineSession ? remoteGameState : gameState;
 
   const isStoryMatchActive = isActiveUnfinishedStorySession({
     activeStorySession,
@@ -434,37 +502,169 @@ export default function App() {
   }, [gameState.matchId, gameState.isMatchFinished, activeStorySession?.matchId]);
 
   useEffect(() => {
+    if (!activeOnlineSession || remoteGameState.isMatchFinished) {
+      setPendingOnlineNavScreen(null);
+    }
+  }, [activeOnlineSession, remoteGameState.isMatchFinished]);
+
+  useEffect(() => {
     if (isDevAuditionMode) return;
     audioManager.revive();
     void ensureExistingPlaceholderLoreMigrated();
+    void liveCardClient.bootstrapLiveCatalog();
+    const unsubscribeAccount = accountClient.subscribe(setAccountSnap);
+    void accountClient.bootstrapSession();
+
     const unsubscribeController = liveGameController.subscribe((newState) => {
       setGameState(newState);
     });
+    const unsubscribeRemote = remoteMatchController.subscribe((newState) => {
+      setRemoteGameState(newState);
+    });
+    const unsubscribeRematch = remoteMatchController.onRematchStarted((newPlayerId) => {
+      const currentRemoteMatchId = remoteMatchController.getState().matchId;
+      if (currentRemoteMatchId) {
+        refreshedOnlineMatchIdsRef.current.delete(currentRemoteMatchId);
+      }
+      setActiveOnlineSession((prev) => {
+        if (!prev) return prev;
+        refreshedOnlineMatchIdsRef.current.delete(prev.matchId);
+        const updated: StoredActiveMatchSession = {
+          ...prev,
+          playerId: newPlayerId,
+          savedAt: Date.now(),
+        };
+        saveActiveMatchSession(updated);
+        return updated;
+      });
+    });
+
+    let isInitialSettingsEmission = true;
     const unsubscribeSettings = settingsService.subscribe((nextSettings) => {
       audioManager.syncSettings(nextSettings);
+      if (isInitialSettingsEmission) {
+        isInitialSettingsEmission = false;
+      } else if (!suppressCloudSyncRef.current) {
+        scheduleCloudSync('settings');
+      }
     });
+
+    const unsubscribeStoryProgress = storyProgressService.subscribe(() => {
+      if (!suppressCloudSyncRef.current) {
+        scheduleCloudSync('story_progress');
+      }
+    });
+
+    const unsubscribeSecretCards = secretCardUnlockService.subscribe(() => {
+      if (!suppressCloudSyncRef.current) {
+        scheduleCloudSync('secret_unlock');
+      }
+    });
+
+    const handlePageHide = () => {
+      const now = Date.now();
+      accountClient.reportAppSession({
+        startedAt: appSessionStartRef.current,
+        endedAt: now,
+        lastActivity: activeScreenRef.current,
+      });
+      appSessionStartRef.current = now;
+      void flushCloudSyncNow();
+    };
+    window.addEventListener('pagehide', handlePageHide);
+
     return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      unsubscribeAccount();
       unsubscribeController();
+      unsubscribeRemote();
+      unsubscribeRematch();
       unsubscribeSettings();
+      unsubscribeStoryProgress();
+      unsubscribeSecretCards();
       liveGameController.dispose();
+      remoteMatchController.disconnect();
       audioManager.dispose();
     };
   }, [isDevAuditionMode]);
 
+  // Track signed-in app dwell time across screen switches & account status transitions
+  useEffect(() => {
+    activeScreenRef.current = activeScreen;
+  }, [activeScreen]);
+
+  useEffect(() => {
+    const prevStatus = prevAccountStatusRef.current;
+    prevAccountStatusRef.current = accountSnap.status;
+    if (prevStatus !== 'SIGNED_IN' && accountSnap.status === 'SIGNED_IN') {
+      appSessionStartRef.current = Date.now();
+    }
+  }, [accountSnap.status]);
+
+  // Auto-open First-Time Login once on startup when signed out & not dismissed offline
+  useEffect(() => {
+    if (
+      !hasAutoOpenedAuthRef.current &&
+      !showOpeningIntro &&
+      !isDevAuditionMode &&
+      accountSnap.status === 'SIGNED_OUT' &&
+      !accountSnap.offlineDismissed
+    ) {
+      hasAutoOpenedAuthRef.current = true;
+      setIsAuthModalOpen(true);
+    }
+  }, [
+    showOpeningIntro,
+    isDevAuditionMode,
+    accountSnap.status,
+    accountSnap.offlineDismissed,
+  ]);
+
+  // Schedule cloud sync when leaving Deck Builder (captures deck edits/saves cleanly)
+  useEffect(() => {
+    const prev = prevScreenRef.current;
+    prevScreenRef.current = activeScreen;
+    if (!isDevAuditionMode && prev === 'DECK_BUILDER' && activeScreen !== 'DECK_BUILDER') {
+      scheduleCloudSync('deck_builder');
+    }
+  }, [activeScreen, isDevAuditionMode]);
+
+  // Refresh operator rating/profile after an online match finishes
+  useEffect(() => {
+    if (
+      !isDevAuditionMode &&
+      activeOnlineSession &&
+      remoteGameState.isMatchFinished &&
+      remoteGameState.matchId &&
+      !refreshedOnlineMatchIdsRef.current.has(remoteGameState.matchId)
+    ) {
+      refreshedOnlineMatchIdsRef.current.add(remoteGameState.matchId);
+      void accountClient.refreshProfile();
+    }
+  }, [
+    isDevAuditionMode,
+    activeOnlineSession,
+    remoteGameState.isMatchFinished,
+    remoteGameState.matchId,
+  ]);
+
   useEffect(() => {
     if (isDevAuditionMode) return;
-    audioManager.setScreenContext(activeScreen, liveGameController.isLiveMatch());
-  }, [activeScreen, gameState.matchId, isDevAuditionMode]);
+    audioManager.setScreenContext(
+      activeScreen,
+      Boolean(activeOnlineSession) || liveGameController.isLiveMatch()
+    );
+  }, [activeScreen, displayedGameState.matchId, activeOnlineSession, isDevAuditionMode]);
 
   useEffect(() => {
     if (isDevAuditionMode) return;
     if (activeScreen === 'BATTLEFIELD') {
-      audioManager.syncMatchHealth(gameState);
-      audioManager.setOutcomeDucking(Boolean(gameState.isMatchFinished));
+      audioManager.syncMatchHealth(displayedGameState);
+      audioManager.setOutcomeDucking(Boolean(displayedGameState.isMatchFinished));
     } else {
       audioManager.setOutcomeDucking(false);
     }
-  }, [activeScreen, gameState, isDevAuditionMode]);
+  }, [activeScreen, displayedGameState, isDevAuditionMode]);
 
   // Authoritative exactly-once Story outcome persistence driven strictly by engine completion
   useEffect(() => {
@@ -480,7 +680,22 @@ export default function App() {
 
     const { summary } = outcomeResult;
     setLastStoryOutcome(summary);
-    if (!summary.saveSucceeded) {
+    if (summary.isVictory && accountClient.getSnapshot().status === 'SIGNED_IN') {
+      void accountClient
+        .claimStoryVictoryToken(summary.matchId, summary.encounterId)
+        .then((tokenRes) => {
+          if (
+            tokenRes &&
+            tokenRes.awarded > 0 &&
+            activeStoryMatchIdRef.current === summary.matchId
+          ) {
+            setStoryTokensAwarded(tokenRes.awarded);
+          }
+        });
+    }
+    if (summary.saveSucceeded) {
+      scheduleCloudSync('story_match_complete');
+    } else {
       const outcomeLabel = summary.isVictory ? 'victory' : 'defeat';
       setStoryPersistenceWarning(
         `Match ${outcomeLabel} completed (${summary.encounterTitle}), but Story Mode progress could not be saved${summary.saveError ? `: ${summary.saveError}` : '.'}`
@@ -522,12 +737,52 @@ export default function App() {
     liveGameController.expediteTicket(ticketId);
   };
 
+  const handleEnterOnlineMatch = (params: {
+    matchId: string;
+    playerId: 'p1' | 'p2';
+    playerToken: string;
+    localPlayerName: string;
+    opponentName: string;
+    battlefieldTheme: 'FILM_STUDIO' | 'RENTAL_CENTRE' | 'CHRISTMAS_FANTASY';
+    serverUrl: string;
+  }) => {
+    const session: StoredActiveMatchSession = {
+      ...params,
+      savedAt: Date.now(),
+    };
+    saveActiveMatchSession(session);
+    setResumableOnlineSession(null);
+    setActiveOnlineSession(session);
+    setActiveStorySession(null);
+    setLastStoryOutcome(null);
+    setStoryTokensAwarded(null);
+    setStoryRetryError(null);
+    setPendingStoryBriefing(null);
+    setPendingStoryNavScreen(null);
+    setStoryDeckBuilderReturnTarget(null);
+    remoteMatchController.connect(params);
+    audioManager.resetMatchHealthTracker();
+    setActiveScreen('BATTLEFIELD');
+  };
+
+  const handleReturnToMultiplayerLobby = () => {
+    remoteMatchController.disconnect();
+    setActiveOnlineSession(null);
+    setResumableOnlineSession(null);
+    clearActiveMatchSession();
+    audioManager.stopMatchAudio();
+    audioManager.resetMatchHealthTracker();
+    setActiveScreen('MULTIPLAYER_LOBBY');
+  };
+
   const handleResetDemo = () => {
+    if (activeOnlineSession) return;
     if (!canExecuteResetDemo({ activeStorySession, gameState })) {
       return;
     }
     setActiveStorySession(null);
     setLastStoryOutcome(null);
+    setStoryTokensAwarded(null);
     setStoryRetryError(null);
     setPendingStoryBriefing(null);
     setPendingStoryNavScreen(null);
@@ -537,8 +792,14 @@ export default function App() {
   };
 
   const handleLoadDemoBattlefield = () => {
+    if (activeOnlineSession) {
+      remoteMatchController.disconnect();
+      setActiveOnlineSession(null);
+      clearActiveMatchSession();
+    }
     setActiveStorySession(null);
     setLastStoryOutcome(null);
+    setStoryTokensAwarded(null);
     setStoryRetryError(null);
     setPendingStoryBriefing(null);
     setPendingStoryNavScreen(null);
@@ -553,6 +814,11 @@ export default function App() {
     difficulty?: AIDifficulty,
     battlefield?: BattlefieldSelection
   ) => {
+    if (activeOnlineSession) {
+      remoteMatchController.disconnect();
+      setActiveOnlineSession(null);
+      clearActiveMatchSession();
+    }
     const isRematchReuse =
       deckOrId === undefined && difficulty === undefined && battlefield === undefined;
     const effectiveDeckOrId = isRematchReuse ? lastLaunchConfigRef.current.deckId : deckOrId;
@@ -581,6 +847,7 @@ export default function App() {
         audioManager.resetMatchHealthTracker();
         setActiveStorySession(null);
         setLastStoryOutcome(null);
+        setStoryTokensAwarded(null);
         setStoryRetryError(null);
         setPendingStoryBriefing(null);
         setPendingStoryNavScreen(null);
@@ -592,6 +859,11 @@ export default function App() {
   };
 
   const handleLaunchStoryEncounter = async (request: StoryEncounterLaunchRequest) => {
+    if (activeOnlineSession) {
+      remoteMatchController.disconnect();
+      setActiveOnlineSession(null);
+      clearActiveMatchSession();
+    }
     return runStoryLaunchFlow({
       request,
       isDeployingRef,
@@ -600,6 +872,7 @@ export default function App() {
       onSessionCreated: (session) => {
         setActiveStorySession(session);
         setLastStoryOutcome(null);
+        setStoryTokensAwarded(null);
         setStoryPersistenceWarning(null);
         setStoryRetryError(null);
         setPendingStoryBriefing(null);
@@ -617,6 +890,7 @@ export default function App() {
     destinationScreen: VisualScreenType = 'STORY_MODE'
   ) => {
     setPendingStoryNavScreen(null);
+    setStoryTokensAwarded(null);
     executeExitStoryBattleFlow({
       nextBriefing,
       destinationScreen,
@@ -652,7 +926,66 @@ export default function App() {
     exitStoryBattleToScreen(null, true, targetScreen);
   };
 
+  const cleanupFinishedOnlineSession = () => {
+    remoteMatchController.disconnect();
+    audioManager.stopMatchAudio();
+    audioManager.resetMatchHealthTracker();
+    setActiveOnlineSession(null);
+    setResumableOnlineSession(null);
+    clearActiveMatchSession();
+    setPendingOnlineNavScreen(null);
+  };
+
+  const handleConfirmLeaveOnlineMatch = (concedeFirst: boolean) => {
+    const targetScreen = pendingOnlineNavScreen ?? 'MAIN_MENU';
+    setPendingOnlineNavScreen(null);
+    if (concedeFirst) {
+      remoteMatchController.concede();
+      audioManager.stopMatchAudio();
+      audioManager.resetMatchHealthTracker();
+      setActiveOnlineSession(null);
+      setResumableOnlineSession(null);
+      clearActiveMatchSession();
+      if (targetScreen !== 'DECK_BUILDER') {
+        setStoryDeckBuilderReturnTarget(null);
+      }
+      setActiveScreen(targetScreen);
+      setTimeout(() => {
+        remoteMatchController.disconnect();
+      }, 150);
+      return;
+    }
+
+    // Leave table while keeping active match session resumable in Lobby within reconnect window
+    const currentSession = activeOnlineSession;
+    if (currentSession) {
+      saveActiveMatchSession({ ...currentSession, savedAt: Date.now() });
+      setResumableOnlineSession({ ...currentSession, savedAt: Date.now() });
+    }
+    remoteMatchController.disconnect();
+    audioManager.stopMatchAudio();
+    audioManager.resetMatchHealthTracker();
+    setActiveOnlineSession(null);
+    if (targetScreen !== 'DECK_BUILDER') {
+      setStoryDeckBuilderReturnTarget(null);
+    }
+    setActiveScreen(targetScreen);
+  };
+
   const handleSelectTopNavScreen = (targetScreen: VisualScreenType) => {
+    if (targetScreen === activeScreen) {
+      return;
+    }
+
+    if (activeOnlineSession) {
+      if (remoteGameState.isMatchFinished) {
+        cleanupFinishedOnlineSession();
+      } else {
+        setPendingOnlineNavScreen(targetScreen);
+        return;
+      }
+    }
+
     const resolution = resolveTopNavScreenSelection({
       targetScreen,
       activeScreen,
@@ -713,6 +1046,7 @@ export default function App() {
       onSessionCreated: (newSession) => {
         setActiveStorySession(newSession);
         setLastStoryOutcome(null);
+        setStoryTokensAwarded(null);
         setStoryPersistenceWarning(null);
         setStoryRetryError(null);
         setPendingStoryNavScreen(null);
@@ -729,15 +1063,72 @@ export default function App() {
         activeScreen={activeScreen}
         onSelectScreen={handleSelectTopNavScreen}
         onResetDemo={handleResetDemo}
-        turnNumber={gameState.turnNumber}
-        matchId={gameState.matchId}
+        turnNumber={displayedGameState.turnNumber}
+        matchId={displayedGameState.matchId}
         isStoryMatchActive={isStoryMatchActive}
-        isMatchResumable={liveGameController.isLiveMatch() && !gameState.isMatchFinished}
+        isOnlineMatchActive={Boolean(activeOnlineSession)}
+        isMatchResumable={
+          (Boolean(activeOnlineSession) && !remoteGameState.isMatchFinished) ||
+          (liveGameController.isLiveMatch() && !gameState.isMatchFinished)
+        }
+        accountSnapshot={accountSnap}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
+        onSignOut={() => {
+          const now = Date.now();
+          accountClient.reportAppSession({
+            startedAt: appSessionStartRef.current,
+            endedAt: now,
+            lastActivity: activeScreenRef.current,
+          });
+          appSessionStartRef.current = now;
+          void accountClient.logout();
+        }}
       />
 
       {/* Screen Router */}
       <main className={`flex-1 flex flex-col min-h-0 ${activeScreen === 'BATTLEFIELD' ? 'overflow-y-auto lg:overflow-hidden' : 'overflow-y-auto'}`}>
-        {activeScreen === 'BATTLEFIELD' && (
+        <React.Suspense
+          fallback={
+            <div className="flex-1 flex items-center justify-center bg-[#090d16] text-amber-200/80 text-xs font-mono tracking-widest uppercase">
+              Loading Booking Centre...
+            </div>
+          }
+        >
+        {activeScreen === 'BATTLEFIELD' && activeOnlineSession && (
+          <BattlefieldScreen
+            state={remoteGameState}
+            isMultiplayer={true}
+            onAdvancePhase={() => {
+              remoteMatchController.advancePhase();
+            }}
+            onPlayCard={(cardId, targetSlot, targetHostInstanceId) =>
+              remoteMatchController.playCard(cardId, targetSlot, targetHostInstanceId)
+            }
+            onExecuteAttack={(attackerSlot, targetSlot) =>
+              remoteMatchController.executeAttack(attackerSlot, targetSlot)
+            }
+            onExpediteTicket={(ticketId) => remoteMatchController.expediteTicket(ticketId)}
+            onResetDemo={() => {}}
+            onNavigateMainMenu={() => {
+              audioManager.stopMatchAudio();
+              if (remoteGameState.isMatchFinished) {
+                cleanupFinishedOnlineSession();
+              }
+              setActiveScreen('MAIN_MENU');
+            }}
+            onResolvePendingDecision={(targetId) =>
+              remoteMatchController.resolvePendingDecision(targetId)
+            }
+            onQueueCard={(cardId, duration) => remoteMatchController.queueCard(cardId, duration)}
+            onDirectStrike={() => remoteMatchController.directStrike()}
+            onOvertimeDraw={() => remoteMatchController.overtimeDraw()}
+            onConcedeMultiplayer={() => remoteMatchController.concede()}
+            onReturnToMultiplayerLobby={handleReturnToMultiplayerLobby}
+            onRequestMultiplayerRematch={() => remoteMatchController.requestRematch()}
+          />
+        )}
+
+        {activeScreen === 'BATTLEFIELD' && !activeOnlineSession && (
           <BattlefieldScreen
             state={gameState}
             onAdvancePhase={handleAdvancePhase}
@@ -763,6 +1154,7 @@ export default function App() {
             matchManifests={liveGameController.getLastMatchManifests()}
             storySession={activeStorySession}
             storyOutcome={lastStoryOutcome}
+            storyTokensAwarded={storyTokensAwarded}
             storyPersistenceWarning={storyPersistenceWarning}
             storyRetryError={storyRetryError}
             isRetryingStoryEncounter={isRetryingStoryEncounter}
@@ -778,21 +1170,40 @@ export default function App() {
         {activeScreen === 'MAIN_MENU' && (
           <MainMenuScreen
             onNavigate={setActiveScreen}
-            playerMorale={gameState.player.morale}
-            opponentMorale={gameState.opponent.morale}
-            turnNumber={gameState.turnNumber}
+            playerMorale={displayedGameState.player.morale}
+            opponentMorale={displayedGameState.opponent.morale}
+            turnNumber={displayedGameState.turnNumber}
             onLaunchMatch={handleLaunchMatch}
             onStartFreshMatch={handleLaunchMatch}
             onLoadDemoBattlefield={handleLoadDemoBattlefield}
-            isLiveMatchActive={liveGameController.isLiveMatch()}
+            isLiveMatchActive={Boolean(activeOnlineSession) || liveGameController.isLiveMatch()}
             currentDifficulty={liveGameController.getDifficulty()}
             currentBattlefield={liveGameController.getBattlefield()}
             onOpenStoryMode={() => setActiveScreen('STORY_MODE')}
+            onOpenMultiplayer={() => setActiveScreen('MULTIPLAYER_LOBBY')}
+          />
+        )}
+
+        {activeScreen === 'MULTIPLAYER_LOBBY' && (
+          <MultiplayerLobbyScreen
+            key={`mp-${cloudSyncGeneration}`}
+            onNavigate={setActiveScreen}
+            onEnterOnlineMatch={handleEnterOnlineMatch}
+            resumableMatchSession={activeOnlineSession ? null : resumableOnlineSession}
+            onResumeOnlineMatch={(session) => {
+              handleEnterOnlineMatch(session);
+            }}
+            onDismissResumableMatch={() => {
+              setResumableOnlineSession(null);
+              clearActiveMatchSession();
+            }}
+            onOpenAuthModal={() => setIsAuthModalOpen(true)}
           />
         )}
 
         {activeScreen === 'STORY_MODE' && (
           <StoryModeScreen
+            key={`story-${cloudSyncGeneration}`}
             onNavigate={(screen) => {
               if (screen !== 'DECK_BUILDER') {
                 setStoryDeckBuilderReturnTarget(null);
@@ -818,6 +1229,7 @@ export default function App() {
             : undefined;
           return (
             <DeckBuilderScreen
+              key={`deck-${cloudSyncGeneration}`}
               onLaunchMatch={handleLaunchMatch}
               storyReturnLabel={
                 storyDeckBuilderReturnTarget
@@ -833,13 +1245,16 @@ export default function App() {
         })()}
 
         {activeScreen === 'COLLECTION' && (
-          <CardCollectionScreen />
+          <CardCollectionScreen key={`col-${cloudSyncGeneration}`} />
         )}
 
         {activeScreen === 'ARCHIVE' && (
           <ArchivePasswordGate
             isUnlocked={archiveUnlocked}
-            onUnlock={() => setArchiveUnlocked(true)}
+            onUnlock={(code) => {
+              setArchiveUnlocked(true);
+              if (code) setArchiveAccessCode(code);
+            }}
             onSecretCodeMatch={() => {
               const res = secretCardUnlockService.unlockSecretCard(SECRET_CARD_ID.PISSED_OFF);
               if (res.newlyUnlocked) {
@@ -865,12 +1280,13 @@ export default function App() {
               return true;
             }}
           >
-            <CardArchiveScreen />
+            <CardArchiveScreen adminAccessCode={archiveAccessCode} />
           </ArchivePasswordGate>
         )}
 
         {activeScreen === 'SETTINGS' && (
           <SettingsScreen
+            key={`settings-${cloudSyncGeneration}`}
             onResetDemo={handleResetDemo}
             onLoadDemoBattlefield={handleLoadDemoBattlefield}
             onReplayOpeningTitle={handleReplayOpeningTitle}
@@ -880,6 +1296,7 @@ export default function App() {
         {activeScreen === 'COMMAND_CENTER' && (
           <CommandCenterScreen />
         )}
+        </React.Suspense>
       </main>
 
       {/* Story Persistence Failure Alert (hidden when Story Finish Modal already surfaces it) */}
@@ -916,6 +1333,47 @@ export default function App() {
         />
       )}
 
+      {/* First-Time Operator Check-In & Account Sync Modal (stays open through recovery/conflict until completed) */}
+      <FirstTimeLoginModal
+        isOpen={isAuthModalOpen}
+        onClose={() => {
+          setIsAuthModalOpen(false);
+          if (accountClient.getSnapshot().status === 'SIGNED_OUT') {
+            accountClient.dismissOffline();
+          }
+        }}
+        onAuthSuccess={(appliedCloudSave) => {
+          setIsAuthModalOpen(false);
+          if (appliedCloudSave) {
+            suppressCloudSyncRef.current = true;
+            try {
+              const rawSettings =
+                typeof window !== 'undefined' && window.localStorage
+                  ? window.localStorage.getItem(CLOUD_SAVE_LOCAL_KEYS.settings)
+                  : null;
+              if (rawSettings) {
+                const parsedSettings = JSON.parse(rawSettings);
+                if (parsedSettings && typeof parsedSettings === 'object') {
+                  settingsService.updateSettings(parsedSettings);
+                }
+              }
+              // Touch read-through services & notify open listeners without touching IndexedDB
+              savedDeckService.getAllDecks();
+              storyProgressService.getCampaignProgress(DEFAULT_STORY_CAMPAIGN_ID);
+              if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+                window.dispatchEvent(new CustomEvent('bw-story-progress-updated'));
+                window.dispatchEvent(new CustomEvent('bw-secret-cards-updated'));
+              }
+              setCloudSyncGeneration((n) => n + 1);
+            } catch {
+              // Ignore malformed restored settings gracefully
+            } finally {
+              suppressCloudSyncRef.current = false;
+            }
+          }
+        }}
+      />
+
       {/* Special Icy-Chrome Lil Blizz Secret Card Reveal Modal (queued safely outside active matches) */}
       {(() => {
         const canShowSecretReveal =
@@ -932,6 +1390,54 @@ export default function App() {
           />
         );
       })()}
+
+      {/* Active Online Match Navigation Confirmation Dialog */}
+      <ArenaModal
+        isOpen={Boolean(pendingOnlineNavScreen && activeOnlineSession && !remoteGameState.isMatchFinished)}
+        onClose={() => setPendingOnlineNavScreen(null)}
+        size="sm"
+        title="Leave Active Online Match?"
+        description="Your ranked match is still underway at the Booking Centre counter."
+        icon={<AlertTriangle className="w-4 h-4" />}
+        closeLabel="Stay in active online match"
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-2 w-full">
+            <ArenaButton
+              variant="utility"
+              size="sm"
+              data-testid="online-leave-stay-btn"
+              onClick={() => setPendingOnlineNavScreen(null)}
+            >
+              Stay in Match
+            </ArenaButton>
+            <ArenaButton
+              variant="secondary"
+              size="sm"
+              data-testid="online-leave-disconnect-btn"
+              onClick={() => handleConfirmLeaveOnlineMatch(false)}
+            >
+              Leave (Rejoin Later)
+            </ArenaButton>
+            <ArenaButton
+              variant="destructive"
+              size="sm"
+              data-testid="online-leave-concede-btn"
+              onClick={() => handleConfirmLeaveOnlineMatch(true)}
+            >
+              Concede &amp; Leave
+            </ArenaButton>
+          </div>
+        }
+      >
+        <p className="text-xs text-slate-300 leading-relaxed">
+          You are currently facing{' '}
+          <span className="font-bold text-amber-200">
+            {activeOnlineSession?.opponentName || 'your opponent'}
+          </span>
+          . Leaving disconnects your live table socket (you can rejoin from the Online Lobby during
+          the reconnect window), or you may concede the match immediately.
+        </p>
+      </ArenaModal>
 
       {/* Pre-Launch Validation Error Dialog */}
       {launchModalError && (

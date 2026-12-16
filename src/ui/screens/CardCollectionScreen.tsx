@@ -603,11 +603,12 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
       maxWidth="xl"
       density="comfortable"
       className="relative min-h-full pb-24"
+      headerClassName="gap-3 lg:items-end"
       headerActions={
-        <ArenaPanel variant="elevated" padding="sm" className="shrink-0">
-          <div className="flex flex-wrap items-center gap-y-2">
+        <ArenaPanel variant="elevated" padding="sm" className="max-w-full shrink-0">
+          <div className="flex flex-wrap items-center gap-y-1.5">
             <div
-              className="text-center px-3 border-r"
+              className="text-center px-2.5 border-r"
               style={{ borderColor: 'var(--bw-divider-subtle)' }}
             >
               <div
@@ -617,7 +618,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                 Total Cards
               </div>
               <div
-                className="bw-font-mono text-base font-black"
+                className="bw-font-mono text-sm sm:text-base font-black"
                 style={{ color: 'var(--bw-text-primary)' }}
               >
                 {stats.total}
@@ -626,7 +627,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
 
             {stats.imported > 0 && (
               <div
-                className="text-center px-3 border-r"
+                className="text-center px-2.5 border-r"
                 style={{ borderColor: 'var(--bw-divider-subtle)' }}
               >
                 <div
@@ -636,7 +637,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                   Imported
                 </div>
                 <div
-                  className="bw-font-mono text-base font-black"
+                  className="bw-font-mono text-sm sm:text-base font-black"
                   style={{ color: 'var(--bw-emerald-bright)' }}
                 >
                   {stats.imported}
@@ -645,7 +646,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
             )}
 
             <div
-              className="text-center px-3 border-r"
+              className="text-center px-2.5 border-r"
               style={{ borderColor: 'var(--bw-divider-subtle)' }}
             >
               <div
@@ -655,7 +656,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                 Supervisors
               </div>
               <div
-                className="bw-font-mono text-base font-black"
+                className="bw-font-mono text-sm sm:text-base font-black"
                 style={{ color: 'var(--bw-brass-bright)' }}
               >
                 {stats.supervisors}
@@ -663,7 +664,7 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
             </div>
 
             <div
-              className="text-center px-3 border-r"
+              className="text-center px-2.5 border-r"
               style={{ borderColor: 'var(--bw-divider-subtle)' }}
             >
               <div
@@ -673,14 +674,14 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                 Uniques
               </div>
               <div
-                className="bw-font-mono text-base font-black"
+                className="bw-font-mono text-sm sm:text-base font-black"
                 style={{ color: 'var(--bw-text-primary)' }}
               >
                 {stats.uniques}
               </div>
             </div>
 
-            <div className="text-center px-3 border-r" style={{ borderColor: 'var(--bw-divider-subtle)' }}>
+            <div className="text-center px-2.5 border-r" style={{ borderColor: 'var(--bw-divider-subtle)' }}>
               <div
                 className="text-[10px] uppercase font-bold tracking-[0.08em]"
                 style={{ color: 'var(--bw-cobalt-bright)' }}
@@ -688,14 +689,14 @@ export const CardCollectionScreen: React.FC<CardCollectionScreenProps> = ({
                 Uncommons
               </div>
               <div
-                className="bw-font-mono text-base font-black"
+                className="bw-font-mono text-sm sm:text-base font-black"
                 style={{ color: 'var(--bw-cobalt-bright)' }}
               >
                 {stats.uncommons}
               </div>
             </div>
 
-            <div className="text-center px-3" data-testid="collection-unlocked-counter">
+            <div className="text-center px-2.5" data-testid="collection-unlocked-counter">
               <div
                 className="text-[10px] uppercase font-bold tracking-[0.08em]"
                 style={{

@@ -36,7 +36,12 @@ import {
 } from './cardCompatibilityValidator';
 import { CardDefinition, CardType as EngineCardType } from '../../engine/state';
 import { CANONICAL_ABILITY_CATALOG, AbilityDefinition } from '../../engine/abilities';
-import { resolveCardArtwork } from './cardArtworkRegistry';
+import {
+  resolveCardArtwork,
+  registerLiveCardArtwork,
+  clearLiveCardArtworkRegistry,
+  resolveLiveCardBackArtwork,
+} from './cardArtworkRegistry';
 import { formatPlayableCardDisplayName } from './cardDisplayName';
 import {
   PERMANENT_IMPORTED_ARCHIVE_IDS,
@@ -49,6 +54,8 @@ import {
   getSecretCardPlayableDefinition as getNativeSecretPlayableDef,
 } from '../secretCards';
 import { secretCardUnlockService } from '../secretCardUnlockService';
+import type { LiveCardRecord } from '../../../worker/src/protocol';
+import { isBuiltInMultiplayerCardId } from '../../../worker/src/catalog';
 
 export interface BridgeDiagnostics {
   builtInCount: number;
@@ -84,6 +91,8 @@ export class CardBridge {
   private readonly includePermanentImportedPack: boolean;
   private cardArchiveMap = new Map<string, string>();
   private cardPositioningMap = new Map<string, CardArtworkPositioning>();
+  private livePublishedCards: PlayableCardDefinition[] = [];
+  private livePublishedArtUrls = new Map<string, { frontArtUrl: string | null; backArtUrl: string | null }>();
 
   constructor(
     customStorage?: ArchiveStorage,
@@ -103,12 +112,98 @@ export class CardBridge {
   }
 
   public getPermanentImportedPlayableDefinitions(): PlayableCardDefinition[] {
-    return PERMANENT_IMPORTED_CARDS.map((p) => JSON.parse(JSON.stringify(p)));
+    const base = PERMANENT_IMPORTED_CARDS.map((p) => JSON.parse(JSON.stringify(p)) as PlayableCardDefinition);
+    const seen = new Set(base.map((p) => p.playableCardId));
+    for (const live of this.livePublishedCards) {
+      if (!seen.has(live.playableCardId)) {
+        seen.add(live.playableCardId);
+        base.push(JSON.parse(JSON.stringify(live)) as PlayableCardDefinition);
+      }
+    }
+    return base;
   }
 
   public getPermanentImportedPlayableDefinition(id: string): PlayableCardDefinition | null {
-    const found = getPermanentImportedCardById(id);
+    const found = getPermanentImportedCardById(id) ?? this.getLivePublishedPlayableDefinition(id);
     return found ? JSON.parse(JSON.stringify(found)) : null;
+  }
+
+  public getLivePublishedPlayableDefinitions(): PlayableCardDefinition[] {
+    return this.livePublishedCards.map((p) => JSON.parse(JSON.stringify(p)) as PlayableCardDefinition);
+  }
+
+  public getLivePublishedPlayableDefinition(id: string): PlayableCardDefinition | null {
+    if (!id || typeof id !== 'string') return null;
+    const trimmed = id.trim();
+    if (!trimmed) return null;
+    const found = this.livePublishedCards.find((p) => p.playableCardId === trimmed);
+    return found ? (JSON.parse(JSON.stringify(found)) as PlayableCardDefinition) : null;
+  }
+
+  public getPlayableDefinitionById(id: string): PlayableCardDefinition | null {
+    if (!id || typeof id !== 'string') return null;
+    return (
+      this.getOfficialSet1PlayableDefinition(id) ??
+      this.getSecretCardPlayableDefinition(id) ??
+      this.getPermanentImportedPlayableDefinition(id) ??
+      this.getLivePublishedPlayableDefinition(id)
+    );
+  }
+
+  public clearLivePublishedCards(): void {
+    this.livePublishedCards = [];
+    this.livePublishedArtUrls.clear();
+    clearLiveCardArtworkRegistry();
+  }
+
+  public setLivePublishedCards(records: ReadonlyArray<LiveCardRecord>): void {
+    clearLiveCardArtworkRegistry();
+    this.livePublishedCards = [];
+    this.livePublishedArtUrls.clear();
+    if (!Array.isArray(records)) return;
+
+    const seenIds = new Set<string>();
+    for (const rec of records) {
+      if (!rec || !rec.definition || rec.status === 'DRAFT') continue;
+      const rawId = String(rec.playableCardId || rec.definition.playableCardId || '').trim();
+      if (!rawId || seenIds.has(rawId)) continue;
+      if (isBuiltInMultiplayerCardId(rawId) || BUILT_IN_CARD_IDS.has(rawId)) continue;
+
+      const candidate = {
+        ...(JSON.parse(JSON.stringify(rec.definition)) as PlayableCardDefinition),
+        playableCardId: rawId,
+      };
+      if (candidate.isActive === false) continue;
+
+      const report = this.validator.validate(candidate, {
+        reservedIds: BUILT_IN_CARD_IDS,
+        existingPlayableIds: seenIds,
+      });
+      if (!report.isPlayable || report.category !== 'VALID_PLAYABLE') {
+        continue;
+      }
+
+      seenIds.add(rawId);
+      this.livePublishedCards.push(candidate);
+      this.livePublishedArtUrls.set(rawId, {
+        frontArtUrl: rec.frontArtUrl ?? null,
+        backArtUrl: rec.backArtUrl ?? null,
+      });
+      registerLiveCardArtwork(rawId, rec.frontArtUrl ?? null, rec.backArtUrl ?? null);
+    }
+  }
+
+  public getLivePublishedCardsSync(): GameViewCard[] {
+    const result: GameViewCard[] = [];
+    const seenIds = new Set<string>();
+    for (const playable of this.livePublishedCards) {
+      if (playable.isActive === false || seenIds.has(playable.playableCardId)) continue;
+      seenIds.add(playable.playableCardId);
+      const art = this.livePublishedArtUrls.get(playable.playableCardId);
+      const imageUrl = art?.frontArtUrl || resolveCardArtwork(playable.playableCardId) || undefined;
+      result.push(this.buildGameViewCardFromPlayable(playable, imageUrl));
+    }
+    return result;
   }
 
   public registerCardPositioning(cardId: string, positioning: CardArtworkPositioning): void {
@@ -163,10 +258,18 @@ export class CardBridge {
 
   /**
    * Returns all static built-in playable cards (Official Set 1 + Permanent Imported Pack)
-   * synchronously without requiring IndexedDB access.
+   * plus any published live cards synchronously without requiring IndexedDB access.
    */
   public getStaticPlayableCatalogSync(): GameViewCard[] {
-    return [...this.getOfficialSet1Cards(), ...this.getPermanentImportedCardsSync()];
+    const base = [...this.getOfficialSet1Cards(), ...this.getPermanentImportedCardsSync()];
+    const seenIds = new Set(base.map((c) => c.templateId || c.id));
+    const live = this.getLivePublishedCardsSync().filter((c) => {
+      const cid = c.templateId || c.id;
+      if (!cid || seenIds.has(cid)) return false;
+      seenIds.add(cid);
+      return true;
+    });
+    return [...base, ...live];
   }
 
   /**
@@ -385,7 +488,15 @@ export class CardBridge {
     const builtIn = this.getBuiltInCards();
     const unlockedSecrets = this.getUnlockedSecretCards();
     const imported = await this.getImportedCards(options);
-    return [...builtIn, ...unlockedSecrets, ...imported];
+    const base = [...builtIn, ...unlockedSecrets, ...imported];
+    const seenIds = new Set(base.map((c) => c.templateId || c.id));
+    const live = this.getLivePublishedCardsSync().filter((c) => {
+      const cid = c.templateId || c.id;
+      if (!cid || seenIds.has(cid)) return false;
+      seenIds.add(cid);
+      return true;
+    });
+    return [...base, ...live];
   }
 
   /**
@@ -429,12 +540,34 @@ export class CardBridge {
 
     // 3. Permanent built-in imported pack fallback
     if (this.includePermanentImportedPack) {
-      const permanent = this.getPermanentImportedPlayableDefinition(id);
+      const permanentRaw = getPermanentImportedCardById(id);
+      const permanent = permanentRaw
+        ? (JSON.parse(JSON.stringify(permanentRaw)) as PlayableCardDefinition)
+        : null;
       if (permanent && permanent.isActive !== false) {
         const permReport = this.validator.validate(permanent);
         if (permReport.isPlayable && permReport.category === 'VALID_PLAYABLE') {
           return this.convertPlayableToGameViewCard(permanent, options);
         }
+      }
+    }
+
+    // 4. Live published cards fallback
+    const livePlayable = this.getLivePublishedPlayableDefinition(id);
+    if (livePlayable && livePlayable.isActive !== false) {
+      const liveReport = this.validator.validate(livePlayable, {
+        reservedIds: BUILT_IN_CARD_IDS,
+      });
+      if (liveReport.isPlayable && liveReport.category === 'VALID_PLAYABLE') {
+        const art = this.livePublishedArtUrls.get(livePlayable.playableCardId);
+        const side = options?.side || 'FRONT';
+        const imageUrl =
+          options?.loadArtwork === false
+            ? undefined
+            : side === 'BACK'
+              ? art?.backArtUrl || resolveLiveCardBackArtwork(livePlayable.playableCardId) || undefined
+              : art?.frontArtUrl || resolveCardArtwork(livePlayable.playableCardId) || undefined;
+        return this.buildGameViewCardFromPlayable(livePlayable, imageUrl);
       }
     }
 
@@ -476,6 +609,11 @@ export class CardBridge {
       const registeredArt = resolveCardArtwork(playable.playableCardId);
       if (registeredArt) {
         imageUrl = registeredArt;
+      }
+    } else if (!imageUrl && side === 'BACK') {
+      const liveBackArt = resolveLiveCardBackArtwork(playable.playableCardId);
+      if (liveBackArt) {
+        imageUrl = liveBackArt;
       }
     }
 

@@ -33,7 +33,9 @@ import { getBattlefield2DBackground } from '../components/battlefields/battlefie
 import { resolvePublicAssetUrl } from '../utils/publicAssetUrl';
 import { ArenaCommandMenu } from '../components/arena/ArenaCommandMenu';
 import { HowToPlayModal } from '../components/arena/HowToPlayModal';
-import { GuidedTutorialOverlay } from '../components/arena/GuidedTutorialOverlay';
+const GuidedTutorialOverlay = React.lazy(() =>
+  import('../components/arena/GuidedTutorialOverlay').then((m) => ({ default: m.GuidedTutorialOverlay }))
+);
 import { ArenaModal } from '../components/ui/ArenaModal';
 import { ArenaButton } from '../components/ui/ArenaButton';
 import {
@@ -59,6 +61,7 @@ interface MainMenuScreenProps {
   currentDifficulty?: AIDifficulty;
   currentBattlefield?: BattlefieldSelection;
   onOpenStoryMode?: () => void;
+  onOpenMultiplayer?: () => void;
   initialLaunchModalOpen?: boolean;
   progressService?: StoryProgressService;
 }
@@ -314,6 +317,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
   currentDifficulty = 'TECHNOLOGIST',
   currentBattlefield = 'RANDOM',
   onOpenStoryMode,
+  onOpenMultiplayer,
   initialLaunchModalOpen = false,
   progressService = storyProgressService,
 }) => {
@@ -515,7 +519,7 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       data-match-telemetry={`Shift Turn ${turnNumber} · Player 1 Health: ${playerMorale}/30 · Player 2 Health: ${opponentMorale}/30`}
       data-resume-action="Resume Battlefield Shift"
       data-demo-action={onLoadDemoBattlefield ? 'Load Demonstration Battlefield (Demo Mode)' : undefined}
-      className="relative w-full h-[calc(100vh-53px)] min-h-[600px] bg-[#070a0f] select-none overflow-hidden"
+      className="relative w-full flex-1 min-h-0 bg-[#070a0f] select-none overflow-y-auto overflow-x-hidden"
     >
       {/* Grand Booking Arena 2D Layered Backdrop (aspect-locked 1376:768 + diagonal feathered lighting) */}
       <div className="absolute inset-0 z-0 pointer-events-none">
@@ -527,12 +531,13 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
       </div>
 
       {/* Unified Centred Logo + Arena Command Station (above lighting) */}
-      <div className="relative z-10 w-full h-full flex flex-col items-center justify-center px-4 py-3 pointer-events-none">
+      <div className="relative z-10 w-full min-h-full flex flex-col items-center justify-center px-4 py-3 pointer-events-none">
         <div className="pointer-events-auto w-fit max-w-full flex justify-center">
           <ArenaCommandMenu
           logoUrl={resolvePublicAssetUrl(ARENA_LOGO_URL)}
           onPlay={() => setIsLaunchModalOpen(true)}
           onOpenStoryMode={onOpenStoryMode ?? (() => onNavigate('STORY_MODE'))}
+          onOpenMultiplayer={onOpenMultiplayer ?? (() => onNavigate('MULTIPLAYER_LOBBY'))}
           onOpenDeckBuilder={() => onNavigate('DECK_BUILDER')}
           onOpenCollection={() => onNavigate('COLLECTION')}
           onOpenHowToPlay={() => setIsTutorialOpen(true)}
@@ -569,15 +574,19 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
         }}
       />
 
-      {/* Isolated 8-Step Interactive Guided Tutorial */}
-      <GuidedTutorialOverlay
-        isOpen={isTutorialOpen}
-        onClose={() => setIsTutorialOpen(false)}
-        onComplete={() => {
-          settingsService.updateSettings({ hasCompletedHowToPlay: true });
-          setHasCompletedHowToPlay(true);
-        }}
-      />
+      {/* Isolated 8-Step Interactive Guided Tutorial (lazy-loaded on demand) */}
+      {isTutorialOpen && (
+        <React.Suspense fallback={null}>
+          <GuidedTutorialOverlay
+            isOpen={isTutorialOpen}
+            onClose={() => setIsTutorialOpen(false)}
+            onComplete={() => {
+              settingsService.updateSettings({ hasCompletedHowToPlay: true });
+              setHasCompletedHowToPlay(true);
+            }}
+          />
+        </React.Suspense>
+      )}
 
       {/* ========================================================================= */}
       {/* INTERACTIVE NEW GAME LAUNCH MODAL (Compact Dropdowns + Picture Arenas)    */}
@@ -844,6 +853,12 @@ export const MainMenuScreen: React.FC<MainMenuScreenProps> = ({
                 data-testid="new-game-difficulty-select"
                 value={selectedDifficulty}
                 onChange={(e) => setSelectedDifficulty(e.target.value as AIDifficulty)}
+                style={{
+                  appearance: 'none',
+                  WebkitAppearance: 'none',
+                  MozAppearance: 'none',
+                  backgroundImage: 'none',
+                }}
                 className="w-full appearance-none rounded-xl bg-slate-900/95 border border-amber-500/40 hover:border-amber-400/70 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 px-3.5 py-2.5 pr-9 text-xs sm:text-sm font-semibold text-white cursor-pointer transition-colors"
               >
                 {DIFFICULTY_OPTIONS.map((diff) => (

@@ -169,7 +169,7 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
           }}
         >
           <div
-            className="arena-menu-spotlight-drift absolute"
+            className="absolute pointer-events-none"
             style={{
               left: '48%',
               top: '-22%',
@@ -177,13 +177,20 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
               height: '150%',
               transform: 'rotate(30deg)',
               transformOrigin: '60% 10%',
-              background:
-                'radial-gradient(ellipse 46% 62% at 52% 48%, rgba(252, 214, 128, 0.16) 0%, rgba(245, 184, 72, 0.08) 38%, rgba(245, 184, 72, 0.02) 66%, rgba(245, 184, 72, 0) 100%)',
-              ...playStateStyle,
             }}
-          />
+          >
+            <div
+              className="arena-menu-spotlight-drift w-full h-full"
+              style={{
+                transformOrigin: '60% 10%',
+                background:
+                  'radial-gradient(ellipse 46% 62% at 52% 48%, rgba(252, 214, 128, 0.16) 0%, rgba(245, 184, 72, 0.08) 38%, rgba(245, 184, 72, 0.02) 66%, rgba(245, 184, 72, 0) 100%)',
+                ...playStateStyle,
+              }}
+            />
+          </div>
           <div
-            className="arena-menu-spotlight-drift-alt absolute"
+            className="absolute pointer-events-none"
             style={{
               left: '56%',
               top: '-18%',
@@ -191,11 +198,18 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
               height: '140%',
               transform: 'rotate(30deg)',
               transformOrigin: '65% 15%',
-              background:
-                'radial-gradient(ellipse 38% 58% at 50% 45%, rgba(255, 228, 160, 0.12) 0%, rgba(245, 190, 88, 0.05) 42%, rgba(245, 190, 88, 0) 80%)',
-              ...playStateStyle,
             }}
-          />
+          >
+            <div
+              className="arena-menu-spotlight-drift-alt w-full h-full"
+              style={{
+                transformOrigin: '65% 15%',
+                background:
+                  'radial-gradient(ellipse 38% 58% at 50% 45%, rgba(255, 228, 160, 0.12) 0%, rgba(245, 190, 88, 0.05) 42%, rgba(245, 190, 88, 0) 80%)',
+                ...playStateStyle,
+              }}
+            />
+          </div>
         </div>
 
         {/* Gentle rival cobalt & crimson banner atmospheric glints */}
@@ -286,6 +300,7 @@ export const BookingArenaBackdrop: React.FC<BookingArenaBackdropProps> = ({
         {isHmiLightFlickering && onClickHmiLight && (
           <button
             type="button"
+            tabIndex={-1}
             data-testid="home-flickering-hmi-light"
             aria-label="Studio light fixture"
             onClick={onClickHmiLight}

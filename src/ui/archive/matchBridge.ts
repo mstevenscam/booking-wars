@@ -531,13 +531,24 @@ export function collectEligibleWorkStudyArtworkPool(
   return { cardIds, archiveIds };
 }
 
+export interface VisualPerspectiveOptions {
+  localPlayerId?: 'p1' | 'p2';
+  localPlayerName?: string;
+  opponentPlayerName?: string;
+  localSupervisorCardId?: string;
+  opponentSupervisorCardId?: string;
+}
+
 export function convertEngineToVisualState(
   engineState: GameState,
   artworkManager: CardArtworkManager = cardArtworkManager,
   bridge: CardBridge = cardBridge,
   difficulty?: AIDifficulty,
-  battlefieldTheme?: BattlefieldTheme
+  battlefieldTheme?: BattlefieldTheme,
+  perspective?: VisualPerspectiveOptions
 ): VisualGameState {
+  const selfId: 'p1' | 'p2' = perspective?.localPlayerId === 'p2' ? 'p2' : 'p1';
+  const oppId: 'p1' | 'p2' = selfId === 'p1' ? 'p2' : 'p1';
   const p1 = engineState.players.p1;
   const p2 = engineState.players.p2;
 
@@ -574,11 +585,41 @@ export function convertEngineToVisualState(
     }
 
     const cardDefId = inst.cardDefId || inst.cardId || inst.id || 'unknown';
+    if (cardDefId === 'hidden_card') {
+      return {
+        id: inst.instanceId || 'hidden-card',
+        templateId: 'hidden_card',
+        name: 'Hidden Card',
+        cardType: 'CHARACTER',
+        rarity: 'COMMON',
+        department: 'TECH',
+        shiftCost: 0,
+        attack: 0,
+        health: 0,
+        maxHealth: 0,
+        healthBuffer: 0,
+        efficiency: 0,
+        stamina: 0,
+        maxStamina: 0,
+        staminaBuffer: 0,
+        keywords: [],
+        isGuard: false,
+        isBuffered: false,
+        isExhausted: false,
+        isSilenced: false,
+        flavor: '',
+        avatarGradient: 'from-slate-800 to-slate-950',
+        iconName: 'Shield',
+        attachments: [],
+      };
+    }
     const isTempInternToken = Boolean(inst.isToken && cardDefId === 'token_temp_intern');
     const def = lookupCardDefinition(cardDefId, engineState);
     const artLookupId = isTempInternToken && inst.tokenArtworkSourceId ? inst.tokenArtworkSourceId : cardDefId;
     const archiveId = bridge.getArchiveIdForCard(artLookupId);
-    const cardPositioning = bridge.getCardPositioning(artLookupId);
+    const cardPositioning =
+      bridge.getCardPositioning(artLookupId) ??
+      bridge.getPermanentImportedPlayableDefinition(artLookupId)?.artworkPositioning;
     let imageUrl: string | undefined = undefined;
     if (archiveId) {
       const url = artworkManager.getExistingUrl(archiveId, 'FRONT');
@@ -586,6 +627,10 @@ export function convertEngineToVisualState(
     }
     if (!imageUrl && isTempInternToken && inst.tokenArtworkSourceId) {
       const staticArt = resolveCardArtwork(inst.tokenArtworkSourceId);
+      if (staticArt) imageUrl = staticArt;
+    }
+    if (!imageUrl && artLookupId && artLookupId !== 'unknown') {
+      const staticArt = resolveCardArtwork(artLookupId);
       if (staticArt) imageUrl = staticArt;
     }
 
@@ -755,8 +800,8 @@ export function convertEngineToVisualState(
     return slots;
   };
 
-  const p1State = engineState.players.p1;
-  const p2State = engineState.players.p2;
+  const selfState = engineState.players[selfId];
+  const oppState = engineState.players[oppId];
 
   const resolvePlayerSupervisorMeta = (
     playerState: any,
@@ -766,7 +811,9 @@ export function convertEngineToVisualState(
       title: string;
       department: 'TECH' | 'ADMIN' | 'FACILITIES' | 'BOOKING' | 'CHAOS';
       avatarGradient: string;
-    }
+    },
+    explicitSupervisorCardId?: string,
+    explicitDisplayName?: string
   ): {
     id: string;
     name: string;
@@ -785,6 +832,7 @@ export function convertEngineToVisualState(
     ];
     const supInst = allCards.find((c: any) => {
       const cid = c.cardDefId || c.cardId || c.id;
+      if (!cid || cid === 'hidden_card') return false;
       const cDef = cid ? lookupCardDefinition(cid, engineState) : undefined;
       return isSupervisorCard({
         rarity: c.rarity || cDef?.rarity,
@@ -792,53 +840,72 @@ export function convertEngineToVisualState(
         isSupervisor: c.isSupervisor ?? cDef?.isSupervisor,
       });
     });
-    if (!supInst) return fallback;
-    const supDefId = supInst.cardDefId || supInst.cardId || supInst.id;
-    const supDef = supDefId ? lookupCardDefinition(supDefId, engineState) : undefined;
-    const supArchiveId = supDefId ? bridge.getArchiveIdForCard(supDefId) : null;
+    const supDefId = explicitSupervisorCardId || (supInst ? (supInst.cardDefId || supInst.cardId || supInst.id) : undefined);
+    if (!supDefId) {
+      return explicitDisplayName ? { ...fallback, name: explicitDisplayName } : fallback;
+    }
+    const supPlayable =
+      bridge.getOfficialSet1PlayableDefinition(supDefId) ??
+      bridge.getPermanentImportedPlayableDefinition(supDefId) ??
+      bridge.getSecretCardPlayableDefinition(supDefId);
+    const supDef = lookupCardDefinition(supDefId, engineState);
+    const supArchiveId = supDefId ? (bridge.getArchiveIdForCard(supDefId) || supPlayable?.archiveId || null) : null;
     const supArt =
       (supArchiveId ? artworkManager.getExistingUrl(supArchiveId, 'FRONT') : null) ||
       (supDefId ? resolveCardArtwork(supDefId, (supDef as any)?.imageUrl) : null) ||
       undefined;
     const supDept = (
       (supDef as any)?.department ||
-      (supDefId ? bridge.getOfficialSet1PlayableDefinition(supDefId)?.department : undefined) ||
+      supPlayable?.department ||
       (supDefId ? bridge.getBuiltInCard(supDefId)?.department : undefined) ||
-      supInst.department ||
+      supInst?.department ||
       fallback.department
     ) as typeof fallback.department;
+    const resolvedSupName = supDef?.name || supPlayable?.displayName || supInst?.name || fallback.name;
     return {
       ...fallback,
-      name: supDef?.name || supInst.name || fallback.name,
-      title: supDef?.abilities?.[0]?.name || 'Shift Supervisor',
+      name: explicitDisplayName ? explicitDisplayName : resolvedSupName,
+      title: explicitDisplayName
+        ? resolvedSupName
+        : (supDef?.abilities?.[0]?.name || supPlayable?.abilityName || 'Shift Supervisor'),
       department: supDept,
       supervisorCardId: supDefId,
       portraitUrl: supArt,
     };
   };
 
-  const p1Meta = resolvePlayerSupervisorMeta(p1State, {
-    id: 'p1',
-    name: 'Booking Centre Crew',
-    title: 'Shift Supervisor',
-    department: 'TECH' as const,
-    avatarGradient: 'from-amber-600 via-amber-700 to-amber-900',
-  });
+  const selfMeta = resolvePlayerSupervisorMeta(
+    selfState,
+    {
+      id: selfId,
+      name: 'Booking Centre Crew',
+      title: 'Shift Supervisor',
+      department: 'TECH' as const,
+      avatarGradient: 'from-amber-600 via-amber-700 to-amber-900',
+    },
+    perspective?.localSupervisorCardId,
+    perspective?.localPlayerName
+  );
 
-  const p2Meta = resolvePlayerSupervisorMeta(p2State, {
-    id: 'p2',
-    name: 'Opposing Shift Roster',
-    title: 'Shift Supervisor',
-    department: 'ADMIN' as const,
-    avatarGradient: 'from-rose-700 via-rose-800 to-red-950',
-  });
+  const oppMeta = resolvePlayerSupervisorMeta(
+    oppState,
+    {
+      id: oppId,
+      name: 'Opposing Shift Roster',
+      title: 'Shift Supervisor',
+      department: 'ADMIN' as const,
+      avatarGradient: 'from-rose-700 via-rose-800 to-red-950',
+    },
+    perspective?.opponentSupervisorCardId,
+    perspective?.opponentPlayerName
+  );
 
-  const activePlayerSide: 'PLAYER' | 'OPPONENT' = engineState.activePlayerId === 'p1' ? 'PLAYER' : 'OPPONENT';
+  const activePlayerSide: 'PLAYER' | 'OPPONENT' = engineState.activePlayerId === selfId ? 'PLAYER' : 'OPPONENT';
 
-  // Map booking queue tickets (Player 1 is PLAYER, Player 2 is OPPONENT)
+  // Map booking queue tickets (selfId is PLAYER, oppId is OPPONENT)
   const queueTickets: QueueTicketView[] = [];
-  for (const player of [p1State, p2State]) {
-    const ownerSide = player.id === 'p1' ? 'PLAYER' : 'OPPONENT';
+  for (const player of [selfState, oppState]) {
+    const ownerSide = player.id === selfId ? 'PLAYER' : 'OPPONENT';
     if (Array.isArray(player.queue)) {
       player.queue.forEach((ticket: any) => {
         const cardInst = ticket.card || ticket.cardInstance;
@@ -893,9 +960,11 @@ export function convertEngineToVisualState(
 
       const hasExplicitP1 = /\bPlayer P1\b|\bp1\b/i.test(entry);
       const hasExplicitP2 = /\bPlayer P2\b|\bp2\b/i.test(entry);
+      const hasExplicitSelf = selfId === 'p1' ? hasExplicitP1 : hasExplicitP2;
+      const hasExplicitOpp = oppId === 'p1' ? hasExplicitP1 : hasExplicitP2;
       let ownerSide: 'PLAYER' | 'OPPONENT' | 'NEUTRAL' = activePlayerSide;
-      if (hasExplicitP1) ownerSide = 'PLAYER';
-      else if (hasExplicitP2) ownerSide = 'OPPONENT';
+      if (hasExplicitSelf) ownerSide = 'PLAYER';
+      else if (hasExplicitOpp) ownerSide = 'OPPONENT';
 
       let matchedSlotIndex: number | undefined;
       let matchedInstanceId: string | undefined;
@@ -920,7 +989,7 @@ export function convertEngineToVisualState(
             matchedInstanceId = s.card.instanceId;
             matchedAbilityId = matchedAb?.abilityId;
             matchedEffectType = matchedAb?.effectType;
-            if (!hasExplicitP1 && !hasExplicitP2) {
+            if (!hasExplicitSelf && !hasExplicitOpp) {
               ownerSide = side;
             }
             return true;
@@ -930,14 +999,14 @@ export function convertEngineToVisualState(
       };
 
       // Phase 3: Prefer the owner's/active player's board first to prevent mirror-match misattribution
-      const checkOpponentFirst = hasExplicitP2 || (!hasExplicitP1 && activePlayerSide === 'OPPONENT');
+      const checkOpponentFirst = hasExplicitOpp || (!hasExplicitSelf && activePlayerSide === 'OPPONENT');
       if (checkOpponentFirst) {
-        if (!findMatchingSlot(p2State.battlefield || [], 'OPPONENT')) {
-          findMatchingSlot(p1State.battlefield || [], 'PLAYER');
+        if (!findMatchingSlot(oppState.battlefield || [], 'OPPONENT')) {
+          findMatchingSlot(selfState.battlefield || [], 'PLAYER');
         }
       } else {
-        if (!findMatchingSlot(p1State.battlefield || [], 'PLAYER')) {
-          findMatchingSlot(p2State.battlefield || [], 'OPPONENT');
+        if (!findMatchingSlot(selfState.battlefield || [], 'PLAYER')) {
+          findMatchingSlot(oppState.battlefield || [], 'OPPONENT');
         }
       }
 
@@ -964,19 +1033,19 @@ export function convertEngineToVisualState(
     }
   }
 
-  // Workstream G: Engine-computed target legality for player's hand cards
+  // Workstream G: Engine-computed target legality for local player's hand cards
   const unplayableHandCardIds: string[] = [];
-  if (Array.isArray(p1State.hand)) {
-    const p1Battlefield = Array.isArray(p1State.battlefield) ? p1State.battlefield : [];
-    const hasOpenEquipHost = p1Battlefield.some((s: any) => (s?.card?.attachments?.length || 0) < 2);
-    for (const card of p1State.hand) {
-      if (!card) continue;
-      const p1Hp = p1State.playerHealth ?? p1State.morale ?? 0;
+  if (Array.isArray(selfState.hand)) {
+    const selfBattlefield = Array.isArray(selfState.battlefield) ? selfState.battlefield : [];
+    const hasOpenEquipHost = selfBattlefield.some((s: any) => (s?.card?.attachments?.length || 0) < 2);
+    for (const card of selfState.hand) {
+      if (!card || card.cardDefId === 'hidden_card') continue;
+      const selfHp = selfState.playerHealth ?? selfState.morale ?? 0;
       const cardAbilities: any[] = Array.isArray(card.abilities) ? card.abilities : [];
       const blockedBySelfCost = cardAbilities.some(
         (ab: any) =>
           (ab?.abilityId === 'ABILITY_DEADLINE_CRUNCH' || ab?.abilityId === 'ABILITY_OVERTIME_DRAW') &&
-          p1Hp <= (ab?.secondaryValue ?? 2)
+          selfHp <= (ab?.secondaryValue ?? 2)
       );
       if (blockedBySelfCost) {
         unplayableHandCardIds.push(card.instanceId);
@@ -985,20 +1054,20 @@ export function convertEngineToVisualState(
       if (card.cardType === 'EQUIPMENT') {
         const targetedOnPlay = cardAbilities.filter((a: any) => a?.trigger === 'ON_PLAY' && a?.requiresManualTarget);
         const missingTarget = targetedOnPlay.some(
-          (a: any) => getLegalAbilityTargets(engineState, 'p1', card.instanceId, a).length === 0
+          (a: any) => getLegalAbilityTargets(engineState, selfId, card.instanceId, a).length === 0
         );
         if (!hasOpenEquipHost || missingTarget) {
           unplayableHandCardIds.push(card.instanceId);
         }
       } else if (card.cardType === 'INCIDENT') {
-        const prevalidation = prevalidateIncidentPlayTargets(engineState, 'p1', card);
+        const prevalidation = prevalidateIncidentPlayTargets(engineState, selfId, card);
         if (!prevalidation.valid) {
           unplayableHandCardIds.push(card.instanceId);
         }
       } else if (Array.isArray(card.abilities)) {
         const targetedOnPlay = card.abilities.filter((a: any) => a?.trigger === 'ON_PLAY' && a?.requiresManualTarget);
         const missingTarget = targetedOnPlay.some(
-          (a: any) => getLegalAbilityTargets(engineState, 'p1', card.instanceId, a).length === 0
+          (a: any) => getLegalAbilityTargets(engineState, selfId, card.instanceId, a).length === 0
         );
         if (missingTarget) {
           unplayableHandCardIds.push(card.instanceId);
@@ -1008,13 +1077,13 @@ export function convertEngineToVisualState(
   }
 
   const isMatchFinished = engineState.status === 'COMPLETED' || engineState.result !== null;
-  const winner = engineState.result
-    ? engineState.result.winner === 'p1'
+  const winner = engineState.result && (engineState.result.winner === 'p1' || engineState.result.winner === 'p2')
+    ? engineState.result.winner === selfId
       ? 'PLAYER'
       : 'OPPONENT'
     : null;
 
-  // Map pending decisions (ABILITY_TARGET_SELECTION, EQUIPMENT_ATTACHMENT_SELECTION)
+  // Map pending decisions (ABILITY_TARGET_SELECTION, EQUIPMENT_ATTACHMENT_SELECTION, CAPACITY_TRIAGE, DECK_CARD_SELECTION)
   let pendingDecisionView: PendingDecisionView | null = null;
   if (engineState.pendingDecision) {
     const dec: any = engineState.pendingDecision;
@@ -1066,8 +1135,8 @@ export function convertEngineToVisualState(
       const eligibleSlots: { side: 'PLAYER' | 'OPPONENT'; slotIndex: number; instanceId?: string }[] = [];
       const eligibleTicketIds: string[] = [];
       let hasSupervisorOption = false;
-      let hasP1SupervisorOption = false;
-      let hasP2SupervisorOption = false;
+      let hasSelfSupervisorOption = false;
+      let hasOppSupervisorOption = false;
       if (Array.isArray(dec.allowedTargets)) {
         for (const opt of dec.allowedTargets) {
           if (opt.target && opt.target.type === 'QUEUE_TICKET' && opt.target.ticketId) {
@@ -1075,24 +1144,24 @@ export function convertEngineToVisualState(
           }
           if (opt.target && opt.target.type === 'SUPERVISOR') {
             hasSupervisorOption = true;
-            if (opt.target.playerId === 'p1') hasP1SupervisorOption = true;
-            if (opt.target.playerId === 'p2') hasP2SupervisorOption = true;
+            if (opt.target.playerId === selfId) hasSelfSupervisorOption = true;
+            if (opt.target.playerId === oppId) hasOppSupervisorOption = true;
           }
           if (opt.target && opt.target.type === 'CHARACTER') {
             const charId = opt.target.characterInstanceId;
-            const p1Idx = p1.battlefield.findIndex((s: any) => s.card?.instanceId === charId);
-            if (p1Idx >= 0) {
+            const selfIdx = selfState.battlefield.findIndex((s: any) => s.card?.instanceId === charId);
+            if (selfIdx >= 0) {
               eligibleSlots.push({
                 side: 'PLAYER',
-                slotIndex: getVisualSlotIndex(p1.battlefield[p1Idx], p1Idx),
+                slotIndex: getVisualSlotIndex(selfState.battlefield[selfIdx], selfIdx),
                 instanceId: charId,
               });
             }
-            const p2Idx = p2.battlefield.findIndex((s: any) => s.card?.instanceId === charId);
-            if (p2Idx >= 0) {
+            const oppIdx = oppState.battlefield.findIndex((s: any) => s.card?.instanceId === charId);
+            if (oppIdx >= 0) {
               eligibleSlots.push({
                 side: 'OPPONENT',
-                slotIndex: getVisualSlotIndex(p2.battlefield[p2Idx], p2Idx),
+                slotIndex: getVisualSlotIndex(oppState.battlefield[oppIdx], oppIdx),
                 instanceId: charId,
               });
             }
@@ -1101,9 +1170,9 @@ export function convertEngineToVisualState(
           if (opt.target && opt.target.type === 'EQUIPMENT') {
             const hostId = opt.target.hostInstanceId;
             const eqId = opt.target.equipmentInstanceId;
-            const p2Idx = p2.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
-            if (p2Idx >= 0) {
-              const slotIdx = getVisualSlotIndex(p2.battlefield[p2Idx], p2Idx);
+            const oppIdx = oppState.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
+            if (oppIdx >= 0) {
+              const slotIdx = getVisualSlotIndex(oppState.battlefield[oppIdx], oppIdx);
               if (!eligibleSlots.some(es => es.side === 'OPPONENT' && es.slotIndex === slotIdx)) {
                 eligibleSlots.push({
                   side: 'OPPONENT',
@@ -1112,9 +1181,9 @@ export function convertEngineToVisualState(
                 });
               }
             }
-            const p1Idx = p1.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
-            if (p1Idx >= 0) {
-              const slotIdx = getVisualSlotIndex(p1.battlefield[p1Idx], p1Idx);
+            const selfIdx = selfState.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
+            if (selfIdx >= 0) {
+              const slotIdx = getVisualSlotIndex(selfState.battlefield[selfIdx], selfIdx);
               if (!eligibleSlots.some(es => es.side === 'PLAYER' && es.slotIndex === slotIdx)) {
                 eligibleSlots.push({
                   side: 'PLAYER',
@@ -1156,23 +1225,23 @@ export function convertEngineToVisualState(
       }
 
       const eligibleTargetsList: Array<'FRIENDLY_CHARACTER' | 'OPPONENT_CHARACTER' | 'OPPONENT_MORALE' | 'PLAYER_MORALE'> = [];
-      const decPlayerId = dec.playerId || 'p1';
+      const decPlayerId = dec.playerId || selfId;
       if (
-        hasP1SupervisorOption ||
+        hasSelfSupervisorOption ||
         (!hasSupervisorOption && (
-          (dec.targetFilter === 'FRIENDLY_SUPERVISOR' && decPlayerId === 'p1') ||
-          ((dec.targetFilter === 'SUPERVISOR' || dec.targetFilter === 'ENEMY_SUPERVISOR') && decPlayerId === 'p2')
+          (dec.targetFilter === 'FRIENDLY_SUPERVISOR' && decPlayerId === selfId) ||
+          ((dec.targetFilter === 'SUPERVISOR' || dec.targetFilter === 'ENEMY_SUPERVISOR') && decPlayerId === oppId)
         ))
       ) {
         eligibleTargetsList.push('PLAYER_MORALE');
       }
       if (
-        hasP2SupervisorOption ||
+        hasOppSupervisorOption ||
         (!hasSupervisorOption && (
-          ((dec.targetFilter === 'SUPERVISOR' || dec.targetFilter === 'ENEMY_SUPERVISOR') && decPlayerId === 'p1') ||
-          (dec.targetFilter === 'FRIENDLY_SUPERVISOR' && decPlayerId === 'p2')
+          ((dec.targetFilter === 'SUPERVISOR' || dec.targetFilter === 'ENEMY_SUPERVISOR') && decPlayerId === selfId) ||
+          (dec.targetFilter === 'FRIENDLY_SUPERVISOR' && decPlayerId === oppId)
         )) ||
-        (hasSupervisorOption && !hasP1SupervisorOption && !hasP2SupervisorOption)
+        (hasSupervisorOption && !hasSelfSupervisorOption && !hasOppSupervisorOption)
       ) {
         eligibleTargetsList.push('OPPONENT_MORALE');
       }
@@ -1182,7 +1251,7 @@ export function convertEngineToVisualState(
 
       pendingDecisionView = {
         id: `dec-${Date.now()}`,
-        ownerSide: decPlayerId === 'p2' ? 'OPPONENT' : 'PLAYER',
+        ownerSide: decPlayerId === oppId ? 'OPPONENT' : 'PLAYER',
         decisionType: 'ABILITY_TARGET_SELECTION',
         title: `Select Ability Target: ${resolvedSourceName}`,
         description: `Choose an eligible target for ability (${dec.abilityId})`,
@@ -1195,8 +1264,8 @@ export function convertEngineToVisualState(
         canCancel: false,
       };
     } else if (dec.type === 'CAPACITY_TRIAGE') {
-      const owner: any = dec.playerId === 'p2' ? p2 : p1;
-      const side: 'PLAYER' | 'OPPONENT' = dec.playerId === 'p2' ? 'OPPONENT' : 'PLAYER';
+      const owner: any = dec.playerId === oppId ? oppState : selfState;
+      const side: 'PLAYER' | 'OPPONENT' = dec.playerId === oppId ? 'OPPONENT' : 'PLAYER';
       const getSlotIdx = (slot: any, fallbackIdx: number): number => {
         let slotIdx = typeof slot?.slotIndex === 'number' ? slot.slotIndex : fallbackIdx;
         if (typeof slot?.slotId === 'string' && slot.slotId.startsWith('slot_')) {
@@ -1256,20 +1325,20 @@ export function convertEngineToVisualState(
       const eligibleSlots: { side: 'PLAYER' | 'OPPONENT'; slotIndex: number; instanceId?: string }[] = [];
       if (Array.isArray(dec.eligibleHostInstanceIds)) {
         for (const hostId of dec.eligibleHostInstanceIds) {
-          const p1Idx = p1.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
-          if (p1Idx >= 0) {
-            eligibleSlots.push({ side: 'PLAYER', slotIndex: getSlotIdx(p1.battlefield[p1Idx], p1Idx), instanceId: hostId });
+          const selfIdx = selfState.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
+          if (selfIdx >= 0) {
+            eligibleSlots.push({ side: 'PLAYER', slotIndex: getSlotIdx(selfState.battlefield[selfIdx], selfIdx), instanceId: hostId });
           }
-          const p2Idx = p2.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
-          if (p2Idx >= 0) {
-            eligibleSlots.push({ side: 'OPPONENT', slotIndex: getSlotIdx(p2.battlefield[p2Idx], p2Idx), instanceId: hostId });
+          const oppIdx = oppState.battlefield.findIndex((s: any) => s.card?.instanceId === hostId);
+          if (oppIdx >= 0) {
+            eligibleSlots.push({ side: 'OPPONENT', slotIndex: getSlotIdx(oppState.battlefield[oppIdx], oppIdx), instanceId: hostId });
           }
         }
       }
 
       pendingDecisionView = {
         id: `dec-${Date.now()}`,
-        ownerSide: dec.playerId === 'p2' ? 'OPPONENT' : 'PLAYER',
+        ownerSide: dec.playerId === oppId ? 'OPPONENT' : 'PLAYER',
         decisionType: 'EQUIPMENT_ATTACHMENT_SELECTION',
         title: `Equip: ${dec.ticket?.cardName || 'Equipment'}`,
         description: 'Choose an active friendly character to attach this gear to',
@@ -1300,7 +1369,7 @@ export function convertEngineToVisualState(
         : [];
       pendingDecisionView = {
         id: `dec-deck-${Date.now()}`,
-        ownerSide: dec.playerId === 'p2' ? 'OPPONENT' : 'PLAYER',
+        ownerSide: dec.playerId === oppId ? 'OPPONENT' : 'PLAYER',
         decisionType: 'DECK_CARD_SELECTION',
         title: dec.sourceCardName || 'Check the Schedule',
         description: 'Choose 1 card to add to your hand. The other card goes to the bottom of your deck.',
@@ -1335,57 +1404,57 @@ export function convertEngineToVisualState(
     activePhase: engineState.currentPhase as TurnPhase,
     activePlayerSide,
     player: {
-      id: p1Meta.id,
-      name: p1Meta.name,
-      title: p1Meta.title,
-      department: p1Meta.department,
-      avatarGradient: p1Meta.avatarGradient,
-      portraitUrl: p1Meta.portraitUrl,
-      supervisorCardId: p1Meta.supervisorCardId,
-      playerHealth: p1State.playerHealth ?? p1State.morale,
-      maxPlayerHealth: p1State.maxPlayerHealth ?? p1State.maxMorale,
-      morale: p1State.morale,
-      maxMorale: p1State.maxMorale,
-      shiftAvailable: p1State.currentShift,
-      shiftCap: p1State.baseShiftCapacity,
-      hasUsedDirectStrikeThisTurn: Boolean(p1State.hasUsedDirectStrikeThisTurn),
-      hasUsedOvertimeDrawThisTurn: Boolean(p1State.hasUsedOvertimeDrawThisTurn),
-      hand: Array.isArray(p1State.hand)
-        ? p1State.hand.map((cardInst: any) => {
+      id: selfMeta.id,
+      name: selfMeta.name,
+      title: selfMeta.title,
+      department: selfMeta.department,
+      avatarGradient: selfMeta.avatarGradient,
+      portraitUrl: selfMeta.portraitUrl,
+      supervisorCardId: selfMeta.supervisorCardId,
+      playerHealth: selfState.playerHealth ?? selfState.morale,
+      maxPlayerHealth: selfState.maxPlayerHealth ?? selfState.maxMorale,
+      morale: selfState.morale,
+      maxMorale: selfState.maxMorale,
+      shiftAvailable: selfState.currentShift,
+      shiftCap: selfState.baseShiftCapacity,
+      hasUsedDirectStrikeThisTurn: Boolean(selfState.hasUsedDirectStrikeThisTurn),
+      hasUsedOvertimeDrawThisTurn: Boolean(selfState.hasUsedOvertimeDrawThisTurn),
+      hand: Array.isArray(selfState.hand)
+        ? selfState.hand.map((cardInst: any) => {
             const view = convertInstanceToGameView(cardInst);
-            const deployTax = calculateDeployTax(engineState, 'p1');
+            const deployTax = calculateDeployTax(engineState, selfId);
             if (deployTax > 0 && view.cardType === 'CHARACTER') {
               return { ...view, shiftCost: view.shiftCost + deployTax, deployTax };
             }
             return view;
           })
         : [],
-      deckCount: Array.isArray(p1State.deck) ? p1State.deck.length : 0,
-      discardCount: Array.isArray(p1State.breakroom) ? p1State.breakroom.length : 0,
-      battlefield: mapBattlefieldSlots(p1State),
-      activePolicy: p1State.activePolicy ? convertInstanceToGameView(p1State.activePolicy) : null,
+      deckCount: Array.isArray(selfState.deck) ? selfState.deck.length : 0,
+      discardCount: Array.isArray(selfState.breakroom) ? selfState.breakroom.length : 0,
+      battlefield: mapBattlefieldSlots(selfState),
+      activePolicy: selfState.activePolicy ? convertInstanceToGameView(selfState.activePolicy) : null,
     },
     opponent: {
-      id: p2Meta.id,
-      name: p2Meta.name,
-      title: p2Meta.title,
-      department: p2Meta.department,
-      avatarGradient: p2Meta.avatarGradient,
-      portraitUrl: p2Meta.portraitUrl,
-      supervisorCardId: p2Meta.supervisorCardId,
-      playerHealth: p2State.playerHealth ?? p2State.morale,
-      maxPlayerHealth: p2State.maxPlayerHealth ?? p2State.maxMorale,
-      morale: p2State.morale,
-      maxMorale: p2State.maxMorale,
-      shiftAvailable: p2State.currentShift,
-      shiftCap: p2State.baseShiftCapacity,
-      hasUsedDirectStrikeThisTurn: Boolean(p2State.hasUsedDirectStrikeThisTurn),
-      hasUsedOvertimeDrawThisTurn: Boolean(p2State.hasUsedOvertimeDrawThisTurn),
-      hand: Array.isArray(p2State.hand) ? p2State.hand.map(convertInstanceToGameView) : [],
-      deckCount: Array.isArray(p2State.deck) ? p2State.deck.length : 0,
-      discardCount: Array.isArray(p2State.breakroom) ? p2State.breakroom.length : 0,
-      battlefield: mapBattlefieldSlots(p2State),
-      activePolicy: p2State.activePolicy ? convertInstanceToGameView(p2State.activePolicy) : null,
+      id: oppMeta.id,
+      name: oppMeta.name,
+      title: oppMeta.title,
+      department: oppMeta.department,
+      avatarGradient: oppMeta.avatarGradient,
+      portraitUrl: oppMeta.portraitUrl,
+      supervisorCardId: oppMeta.supervisorCardId,
+      playerHealth: oppState.playerHealth ?? oppState.morale,
+      maxPlayerHealth: oppState.maxPlayerHealth ?? oppState.maxMorale,
+      morale: oppState.morale,
+      maxMorale: oppState.maxMorale,
+      shiftAvailable: oppState.currentShift,
+      shiftCap: oppState.baseShiftCapacity,
+      hasUsedDirectStrikeThisTurn: Boolean(oppState.hasUsedDirectStrikeThisTurn),
+      hasUsedOvertimeDrawThisTurn: Boolean(oppState.hasUsedOvertimeDrawThisTurn),
+      hand: Array.isArray(oppState.hand) ? oppState.hand.map(convertInstanceToGameView) : [],
+      deckCount: Array.isArray(oppState.deck) ? oppState.deck.length : 0,
+      discardCount: Array.isArray(oppState.breakroom) ? oppState.breakroom.length : 0,
+      battlefield: mapBattlefieldSlots(oppState),
+      activePolicy: oppState.activePolicy ? convertInstanceToGameView(oppState.activePolicy) : null,
     },
     queue: queueTickets,
     pendingDecision: pendingDecisionView,

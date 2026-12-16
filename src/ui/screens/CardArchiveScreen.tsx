@@ -25,6 +25,8 @@ import {
   Database,
   Link2,
   X,
+  Activity,
+  Radio,
 } from 'lucide-react';
 import {
   HistoricalCardArchive,
@@ -58,8 +60,14 @@ import { ArenaInput } from '../components/ui/ArenaInput';
 import { ArenaSelect } from '../components/ui/ArenaSelect';
 import { ArenaTabs } from '../components/ui/ArenaFilterGroup';
 import { ArenaToast } from '../components/ui/ArenaToast';
+import { PlayerTelemetryPanel } from '../components/archive/PlayerTelemetryPanel';
+import { LiveCardsPublisherPanel } from '../components/archive/LiveCardsPublisherPanel';
 
-export const CardArchiveScreen: React.FC = () => {
+export interface CardArchiveScreenProps {
+  adminAccessCode?: string;
+}
+
+export const CardArchiveScreen: React.FC<CardArchiveScreenProps> = ({ adminAccessCode }) => {
   const [records, setRecords] = useState<HistoricalCardArchive[]>([]);
   const [playableCards, setPlayableCards] = useState<PlayableCardDefinition[]>([]);
   const [thumbnails, setThumbnails] = useState<Map<string, string>>(new Map());
@@ -74,7 +82,7 @@ export const CardArchiveScreen: React.FC = () => {
   });
 
   // Tab & Filter states
-  const [activeTab, setActiveTab] = useState<'ALL_SCANS' | 'PLAYABLE_CARDS' | 'PSD_TEMPLATES'>('ALL_SCANS');
+  const [activeTab, setActiveTab] = useState<'ALL_SCANS' | 'PLAYABLE_CARDS' | 'PSD_TEMPLATES' | 'PLAYER_TELEMETRY' | 'LIVE_DROPS'>('ALL_SCANS');
   const [filters, setFilters] = useState<ArchiveFilterOptions>({
     searchQuery: '',
     year: 'ALL',
@@ -442,6 +450,18 @@ export const CardArchiveScreen: React.FC = () => {
       icon: <FileCode className="w-4 h-4" aria-hidden="true" />,
       controls: 'archive-panel-psd',
     },
+    {
+      value: 'PLAYER_TELEMETRY' as const,
+      label: 'Player Data & Telemetry',
+      icon: <Activity className="w-4 h-4" aria-hidden="true" />,
+      controls: 'archive-panel-telemetry',
+    },
+    {
+      value: 'LIVE_DROPS' as const,
+      label: 'Live Drops & Packs',
+      icon: <Radio className="w-4 h-4" aria-hidden="true" />,
+      controls: 'archive-panel-live-drops',
+    },
   ];
 
   return (
@@ -769,7 +789,8 @@ export const CardArchiveScreen: React.FC = () => {
         />
 
         {/* Search & Filter Bar */}
-        <ArenaPanel variant="iron" padding="sm">
+        {activeTab !== 'PLAYER_TELEMETRY' && activeTab !== 'LIVE_DROPS' && (
+          <ArenaPanel variant="iron" padding="sm">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="w-full lg:max-w-md">
               <ArenaInput
@@ -845,9 +866,10 @@ export const CardArchiveScreen: React.FC = () => {
             </div>
           </div>
         </ArenaPanel>
+        )}
 
         {/* Empty Archive State */}
-        {records.length === 0 && !isLoading && (
+        {activeTab !== 'PLAYER_TELEMETRY' && activeTab !== 'LIVE_DROPS' && records.length === 0 && !isLoading && (
           <ArenaPanel variant="elevated" padding="lg" className="text-center py-10 space-y-4">
             <div
               className="w-14 h-14 rounded-xl border flex items-center justify-center mx-auto"
@@ -1147,6 +1169,23 @@ export const CardArchiveScreen: React.FC = () => {
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {/* TAB 4: PLAYER DATA & TELEMETRY */}
+        {activeTab === 'PLAYER_TELEMETRY' && (
+          <div id="archive-panel-telemetry" role="tabpanel">
+            <PlayerTelemetryPanel adminAccessCode={adminAccessCode} />
+          </div>
+        )}
+
+        {/* TAB 5: LIVE DROPS & PACKS */}
+        {activeTab === 'LIVE_DROPS' && (
+          <div id="archive-panel-live-drops" role="tabpanel">
+            <LiveCardsPublisherPanel
+              adminAccessCode={adminAccessCode}
+              localPlayableCards={playableCards}
+            />
           </div>
         )}
       </div>

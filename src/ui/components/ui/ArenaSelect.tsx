@@ -112,6 +112,10 @@ export const ArenaSelect = React.forwardRef<HTMLSelectElement, ArenaSelectProps>
             onChange={handleChange}
             style={{
               backgroundColor: 'var(--bw-surface-iron-950)',
+              backgroundImage: 'none',
+              appearance: 'none',
+              WebkitAppearance: 'none',
+              MozAppearance: 'none',
               borderColor: isInvalid
                 ? 'var(--bw-border-crimson)'
                 : hasSelection
@@ -124,7 +128,7 @@ export const ArenaSelect = React.forwardRef<HTMLSelectElement, ArenaSelectProps>
               ...style,
             }}
             className={[
-              'w-full appearance-none border transition-colors duration-150 motion-reduce:transition-none',
+              'w-full appearance-none pr-8 border transition-colors duration-150 motion-reduce:transition-none',
               SIZE_CLASS[size],
               isInvalid
                 ? 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bw-focus-ring-danger)] focus-visible:border-[var(--bw-crimson-bright)]'

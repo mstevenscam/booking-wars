@@ -87,6 +87,7 @@ export type TargetFilter =
   | 'ALL_FRIENDLY_CHARACTERS'
   | 'ALL_ENEMY_CHARACTERS'
   | 'ALL_CHARACTERS'
+  | 'ALL_WORK_STUDY'
   | 'ENEMY_SUPERVISOR'
   | 'FRIENDLY_SUPERVISOR'
   | 'BOTH_SUPERVISORS'
@@ -124,6 +125,7 @@ export type AbilityTarget =
   | { type: 'ALL_FRIENDLY' }
   | { type: 'ALL_ENEMY' }
   | { type: 'ALL_CHARACTERS' }
+  | { type: 'ALL_WORK_STUDY' }
   | { type: 'ALL_QUEUE' }
   | { type: 'ALL_QUEUES' }
   | { type: 'SELF' }
@@ -697,6 +699,15 @@ export const CANONICAL_ABILITY_CATALOG: Record<string, AbilityDefinition> = {
     primaryValue: 0,
     requiresManualTarget: true,
     customDescription: 'Detach target opposing Equipment and attach it to a chosen friendly character.'
+  },
+  ABILITY_SPICY_WING_NIGHT: {
+    abilityId: 'ABILITY_SPICY_WING_NIGHT',
+    name: 'Spicy Wing Night',
+    trigger: 'ON_PLAY',
+    targetFilter: 'ALL_WORK_STUDY',
+    effectType: 'DAMAGE',
+    primaryValue: 2,
+    customDescription: 'Deal 2 damage to all Work Study characters on the battlefield.'
   }
 };
 
@@ -1164,6 +1175,15 @@ export const CREATION_OFFICIAL_ABILITIES_CATALOG: OfficialAbilityPreset[] = [
     trigger: CANONICAL_ABILITY_CATALOG.ABILITY_GEAR_REQUISITION.trigger,
     effectType: CANONICAL_ABILITY_CATALOG.ABILITY_GEAR_REQUISITION.effectType,
   },
+  {
+    id: 'ABILITY_SPICY_WING_NIGHT',
+    name: CANONICAL_ABILITY_CATALOG.ABILITY_SPICY_WING_NIGHT.name,
+    category: 'OFFENSIVE',
+    action: 'Deal 2 damage to all Work Study characters on the battlefield.',
+    description: CANONICAL_ABILITY_CATALOG.ABILITY_SPICY_WING_NIGHT.customDescription,
+    trigger: CANONICAL_ABILITY_CATALOG.ABILITY_SPICY_WING_NIGHT.trigger,
+    effectType: CANONICAL_ABILITY_CATALOG.ABILITY_SPICY_WING_NIGHT.effectType,
+  },
 ];
 
 export const OFFICIAL_ABILITY_NAMES = ALL_OFFICIAL_ABILITIES_CATALOG.map(a => a.name);
@@ -1262,7 +1282,8 @@ export const LEGACY_TO_OFFICIAL_ABILITY_NAME_MAP: Record<string, string> = {
   'Telephoto Zoom': 'Telephoto Zoom',
   'Heavy Rigging': 'Heavy Rigging',
   'Asset Tag Interrogation': 'Asset Tag Interrogation',
-  'Strict Audit Checklist': 'Strict Audit Checklist'
+  'Strict Audit Checklist': 'Strict Audit Checklist',
+  'ABILITY_SPICY_WING_NIGHT': 'Spicy Wing Night'
 };
 
 /**
@@ -1499,6 +1520,10 @@ export function isTargetLegal(
 
     case 'ALL_CHARACTERS': {
       return target.type === 'ALL_CHARACTERS';
+    }
+
+    case 'ALL_WORK_STUDY': {
+      return target.type === 'ALL_WORK_STUDY';
     }
 
     case 'ALL_FRIENDLY_QUEUE': {
@@ -1740,6 +1765,10 @@ export function getLegalAbilityTargets(
       targets.push({ type: 'ALL_CHARACTERS' });
       break;
 
+    case 'ALL_WORK_STUDY':
+      targets.push({ type: 'ALL_WORK_STUDY' });
+      break;
+
     case 'ALL_FRIENDLY_QUEUE':
       targets.push({ type: 'ALL_QUEUE' });
       break;
@@ -1828,9 +1857,11 @@ export function resolveAbilityEffect(
         target.type === 'ALL_FRIENDLY' ||
         target.type === 'ALL_ENEMY' ||
         target.type === 'ALL_CHARACTERS' ||
+        target.type === 'ALL_WORK_STUDY' ||
         ability.targetFilter === 'ALL_FRIENDLY_CHARACTERS' ||
         ability.targetFilter === 'ALL_ENEMY_CHARACTERS' ||
-        ability.targetFilter === 'ALL_CHARACTERS';
+        ability.targetFilter === 'ALL_CHARACTERS' ||
+        ability.targetFilter === 'ALL_WORK_STUDY';
 
       if (target.type === 'SUPERVISOR') {
         const sup = state.players[target.playerId];
@@ -1860,6 +1891,14 @@ export function resolveAbilityEffect(
         } else if (target.type === 'ALL_ENEMY' || ability.targetFilter === 'ALL_ENEMY_CHARACTERS') {
           for (const slot of opponent.battlefield) {
             if (slot.card.stamina > 0) affectedTargets.push({ slot, ownerId: opponentId });
+          }
+        } else if (target.type === 'ALL_WORK_STUDY' || ability.targetFilter === 'ALL_WORK_STUDY') {
+          for (const pid of activeOrder) {
+            for (const slot of state.players[pid].battlefield) {
+              if (slot.card.stamina > 0 && isWorkStudyCard(slot.card)) {
+                affectedTargets.push({ slot, ownerId: pid });
+              }
+            }
           }
         } else {
           for (const pid of activeOrder) {
@@ -2973,6 +3012,7 @@ export function resolveAutoTargetForAbility(
   if (ability.targetFilter === 'ALL_FRIENDLY_CHARACTERS') return { type: 'ALL_FRIENDLY' };
   if (ability.targetFilter === 'ALL_ENEMY_CHARACTERS') return { type: 'ALL_ENEMY' };
   if (ability.targetFilter === 'ALL_CHARACTERS') return { type: 'ALL_CHARACTERS' };
+  if (ability.targetFilter === 'ALL_WORK_STUDY') return { type: 'ALL_WORK_STUDY' };
   if (ability.targetFilter === 'ALL_FRIENDLY_QUEUE') return { type: 'ALL_QUEUE' };
   if (ability.targetFilter === 'ALL_QUEUES') return { type: 'ALL_QUEUES' };
   if (ability.targetFilter === 'ENEMY_SUPERVISOR') return { type: 'SUPERVISOR', playerId: opponentId };

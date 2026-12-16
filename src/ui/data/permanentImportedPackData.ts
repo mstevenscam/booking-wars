@@ -39,15 +39,15 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "templateAsset": "/assets/cards/imported/arc-2022-2022_dave_maestr-seed-2022-2022da-front.psd"
   },
   "arc-2026-sebastien-heil-8f17db0e5876d91d": {
-    "front": "/assets/cards/imported/arc-2026-sebastien-heil-8f17db0e5876d91d-front.png"
+    "front": "/assets/cards/imported/arc-2026-sebastien-heil-8f17db0e5876d91d-front.jpg"
   },
   "arc-adam-bowman-front-c21d63e1b3666b07": {
-    "front": "/assets/cards/imported/arc-adam-bowman-front-c21d63e1b3666b07-front.png",
-    "back": "/assets/cards/imported/arc-adam-bowman-front-c21d63e1b3666b07-back.png"
+    "front": "/assets/cards/imported/arc-adam-bowman-front-c21d63e1b3666b07-front.jpg",
+    "back": "/assets/cards/imported/arc-adam-bowman-front-c21d63e1b3666b07-back.jpg"
   },
   "arc-aiden-front-b2cba425586de2b6": {
-    "front": "/assets/cards/imported/arc-aiden-front-b2cba425586de2b6-front.png",
-    "back": "/assets/cards/imported/arc-aiden-front-b2cba425586de2b6-back.png"
+    "front": "/assets/cards/imported/arc-aiden-front-b2cba425586de2b6-front.jpg",
+    "back": "/assets/cards/imported/arc-aiden-front-b2cba425586de2b6-back.jpg"
   },
   "arc-alex-front-b2ae6279a6f1e6e0": {
     "front": "/assets/cards/imported/arc-alex-front-b2ae6279a6f1e6e0-front.jpg",
@@ -58,11 +58,11 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-ali-front-dde91be0e3d27354-back.jpg"
   },
   "arc-alyssa-daniels-b679d0589ac706bc": {
-    "front": "/assets/cards/imported/arc-alyssa-daniels-b679d0589ac706bc-front.png"
+    "front": "/assets/cards/imported/arc-alyssa-daniels-b679d0589ac706bc-front.jpg"
   },
   "arc-andrew-front-dfd009671dbcb45c": {
-    "front": "/assets/cards/imported/arc-andrew-front-dfd009671dbcb45c-front.png",
-    "back": "/assets/cards/imported/arc-andrew-front-dfd009671dbcb45c-back.png"
+    "front": "/assets/cards/imported/arc-andrew-front-dfd009671dbcb45c-front.jpg",
+    "back": "/assets/cards/imported/arc-andrew-front-dfd009671dbcb45c-back.jpg"
   },
   "arc-anime-back-bfdddeacb590b032": {
     "back": "/assets/cards/imported/arc-anime-back-bfdddeacb590b032-back.jpg"
@@ -75,10 +75,10 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-anthong-estridge-front-3667e9a7753ca615-back.jpg"
   },
   "arc-antonina-maiboroda-b44db20ee5ac3c61": {
-    "front": "/assets/cards/imported/arc-antonina-maiboroda-b44db20ee5ac3c61-front.png"
+    "front": "/assets/cards/imported/arc-antonina-maiboroda-b44db20ee5ac3c61-front.jpg"
   },
   "arc-bella-spell-f350a57c16be5330": {
-    "front": "/assets/cards/imported/arc-bella-spell-f350a57c16be5330-front.png"
+    "front": "/assets/cards/imported/arc-bella-spell-f350a57c16be5330-front.jpg"
   },
   "arc-booking-center-baby-fron-bcd73e5047b97456": {
     "front": "/assets/cards/imported/arc-booking-center-baby-fron-bcd73e5047b97456-front.jpg"
@@ -87,12 +87,12 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "front": "/assets/cards/imported/arc-booking-center-babyback-ed226ab2fa181ea0-front.jpg"
   },
   "arc-brain-front-7442ee57a037d547": {
-    "front": "/assets/cards/imported/arc-brain-front-7442ee57a037d547-front.png",
-    "back": "/assets/cards/imported/arc-brain-front-7442ee57a037d547-back.png"
+    "front": "/assets/cards/imported/arc-brain-front-7442ee57a037d547-front.jpg",
+    "back": "/assets/cards/imported/arc-brain-front-7442ee57a037d547-back.jpg"
   },
   "arc-broken-front-df59f78b09f459f3": {
-    "front": "/assets/cards/imported/arc-broken-front-df59f78b09f459f3-front.png",
-    "back": "/assets/cards/imported/arc-broken-front-df59f78b09f459f3-back.png"
+    "front": "/assets/cards/imported/arc-broken-front-df59f78b09f459f3-front.jpg",
+    "back": "/assets/cards/imported/arc-broken-front-df59f78b09f459f3-back.jpg"
   },
   "arc-carrara-front-cf3b1ad494d936cf": {
     "front": "/assets/cards/imported/arc-carrara-front-cf3b1ad494d936cf-front.jpg",
@@ -103,14 +103,14 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-cebastian-roberts-front-cd98a5332998a281-back.jpg"
   },
   "arc-darik-front-c5e6f8e31053bede": {
-    "front": "/assets/cards/imported/arc-darik-front-c5e6f8e31053bede-front.png",
-    "back": "/assets/cards/imported/arc-darik-front-c5e6f8e31053bede-back.png"
+    "front": "/assets/cards/imported/arc-darik-front-c5e6f8e31053bede-front.jpg",
+    "back": "/assets/cards/imported/arc-darik-front-c5e6f8e31053bede-back.jpg"
   },
   "arc-diana-5e43b378338f2f4b": {
-    "front": "/assets/cards/imported/arc-diana-5e43b378338f2f4b-front.png"
+    "front": "/assets/cards/imported/arc-diana-5e43b378338f2f4b-front.jpg"
   },
   "arc-diana-back-a5e0204e0fc93576": {
-    "front": "/assets/cards/imported/arc-diana-back-a5e0204e0fc93576-front.png"
+    "front": "/assets/cards/imported/arc-diana-back-a5e0204e0fc93576-front.jpg"
   },
   "arc-distruption-front-aa4fe6eb768d563b": {
     "front": "/assets/cards/imported/arc-distruption-front-aa4fe6eb768d563b-front.jpg",
@@ -136,72 +136,72 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-eliza-front-abe89b118c1294af-back.jpg"
   },
   "arc-fin-camera-d045700479972db2": {
-    "front": "/assets/cards/imported/arc-fin-camera-d045700479972db2-front.png"
+    "front": "/assets/cards/imported/arc-fin-camera-d045700479972db2-front.jpg"
   },
   "arc-fin-janleigh-7ea5b0ed7b0ed543": {
-    "front": "/assets/cards/imported/arc-fin-janleigh-7ea5b0ed7b0ed543-front.png"
+    "front": "/assets/cards/imported/arc-fin-janleigh-7ea5b0ed7b0ed543-front.jpg"
   },
   "arc-fishing-vicky-89aa57b27cba2dc4": {
-    "front": "/assets/cards/imported/arc-fishing-vicky-89aa57b27cba2dc4-front.png"
+    "front": "/assets/cards/imported/arc-fishing-vicky-89aa57b27cba2dc4-front.jpg"
   },
   "arc-gabyy-front-286e8eeb9d3f5528": {
     "front": "/assets/cards/imported/arc-gabyy-front-286e8eeb9d3f5528-front.jpg",
     "back": "/assets/cards/imported/arc-gabyy-front-286e8eeb9d3f5528-back.jpg"
   },
   "arc-griff-front-ca543011128d866a": {
-    "front": "/assets/cards/imported/arc-griff-front-ca543011128d866a-front.png",
-    "back": "/assets/cards/imported/arc-griff-front-ca543011128d866a-back.png"
+    "front": "/assets/cards/imported/arc-griff-front-ca543011128d866a-front.jpg",
+    "back": "/assets/cards/imported/arc-griff-front-ca543011128d866a-back.jpg"
   },
   "arc-hockeycard-anthong-a64e80721344b7dd": {
-    "front": "/assets/cards/imported/arc-hockeycard-anthong-a64e80721344b7dd-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-anthong-a64e80721344b7dd-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-anthong-a64e80721344b7dd-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-anthong-a64e80721344b7dd-back.jpg"
   },
   "arc-hockeycard-brad-e97461c42b6aa7df": {
-    "front": "/assets/cards/imported/arc-hockeycard-brad-e97461c42b6aa7df-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-brad-e97461c42b6aa7df-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-brad-e97461c42b6aa7df-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-brad-e97461c42b6aa7df-back.jpg"
   },
   "arc-hockeycard-brynn-7448ce007cdcc3f3": {
-    "front": "/assets/cards/imported/arc-hockeycard-brynn-7448ce007cdcc3f3-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-brynn-7448ce007cdcc3f3-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-brynn-7448ce007cdcc3f3-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-brynn-7448ce007cdcc3f3-back.jpg"
   },
   "arc-hockeycard-marielle-b3fd1efdd873a81a": {
-    "front": "/assets/cards/imported/arc-hockeycard-marielle-b3fd1efdd873a81a-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-marielle-b3fd1efdd873a81a-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-marielle-b3fd1efdd873a81a-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-marielle-b3fd1efdd873a81a-back.jpg"
   },
   "arc-hockeycard-marika-80fcb989350ff502": {
-    "front": "/assets/cards/imported/arc-hockeycard-marika-80fcb989350ff502-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-marika-80fcb989350ff502-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-marika-80fcb989350ff502-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-marika-80fcb989350ff502-back.jpg"
   },
   "arc-hockeycard-paige-f0b8b4d2aaa1e4a1": {
-    "front": "/assets/cards/imported/arc-hockeycard-paige-f0b8b4d2aaa1e4a1-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-paige-f0b8b4d2aaa1e4a1-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-paige-f0b8b4d2aaa1e4a1-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-paige-f0b8b4d2aaa1e4a1-back.jpg"
   },
   "arc-hockeycard-parsa-8cc0132e85ac04af": {
-    "front": "/assets/cards/imported/arc-hockeycard-parsa-8cc0132e85ac04af-front.png"
+    "front": "/assets/cards/imported/arc-hockeycard-parsa-8cc0132e85ac04af-front.jpg"
   },
   "arc-hockeycard-parsa-back-co-a3c8a06c3729adf2": {
-    "front": "/assets/cards/imported/arc-hockeycard-parsa-back-co-a3c8a06c3729adf2-front.png"
+    "front": "/assets/cards/imported/arc-hockeycard-parsa-back-co-a3c8a06c3729adf2-front.jpg"
   },
   "arc-hockeycard-rob-0ab1113d280238ee": {
-    "front": "/assets/cards/imported/arc-hockeycard-rob-0ab1113d280238ee-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-rob-0ab1113d280238ee-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-rob-0ab1113d280238ee-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-rob-0ab1113d280238ee-back.jpg"
   },
   "arc-hockeycard-tess-a917d81610ef711d": {
-    "front": "/assets/cards/imported/arc-hockeycard-tess-a917d81610ef711d-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-tess-a917d81610ef711d-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-tess-a917d81610ef711d-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-tess-a917d81610ef711d-back.jpg"
   },
   "arc-hockeycard-wyatt-1023d1d67ef2efef": {
-    "front": "/assets/cards/imported/arc-hockeycard-wyatt-1023d1d67ef2efef-front.png",
-    "back": "/assets/cards/imported/arc-hockeycard-wyatt-1023d1d67ef2efef-back.png"
+    "front": "/assets/cards/imported/arc-hockeycard-wyatt-1023d1d67ef2efef-front.jpg",
+    "back": "/assets/cards/imported/arc-hockeycard-wyatt-1023d1d67ef2efef-back.jpg"
   },
   "arc-holly-evanoff-dd4bb71f870abf87": {
-    "front": "/assets/cards/imported/arc-holly-evanoff-dd4bb71f870abf87-front.png"
+    "front": "/assets/cards/imported/arc-holly-evanoff-dd4bb71f870abf87-front.jpg"
   },
   "arc-imposter-matt-a0b8e53bbe28d52a": {
-    "front": "/assets/cards/imported/arc-imposter-matt-a0b8e53bbe28d52a-front.png"
+    "front": "/assets/cards/imported/arc-imposter-matt-a0b8e53bbe28d52a-front.jpg"
   },
   "arc-isabela-trentini-simiona-1c1a4e3b6e6601a2": {
-    "front": "/assets/cards/imported/arc-isabela-trentini-simiona-1c1a4e3b6e6601a2-front.png"
+    "front": "/assets/cards/imported/arc-isabela-trentini-simiona-1c1a4e3b6e6601a2-front.jpg"
   },
   "arc-izzy-front-9c02b9d911d835bc": {
     "front": "/assets/cards/imported/arc-izzy-front-9c02b9d911d835bc-front.jpg",
@@ -222,39 +222,39 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-jon-front-8802f20997ffae20-back.jpg"
   },
   "arc-kieran-kellett-31495ea059318a0c": {
-    "front": "/assets/cards/imported/arc-kieran-kellett-31495ea059318a0c-front.png"
+    "front": "/assets/cards/imported/arc-kieran-kellett-31495ea059318a0c-front.jpg"
   },
   "arc-kylo-front-825d2220d5c4af59": {
-    "front": "/assets/cards/imported/arc-kylo-front-825d2220d5c4af59-front.png",
-    "back": "/assets/cards/imported/arc-kylo-front-825d2220d5c4af59-back.png"
+    "front": "/assets/cards/imported/arc-kylo-front-825d2220d5c4af59-front.jpg",
+    "back": "/assets/cards/imported/arc-kylo-front-825d2220d5c4af59-back.jpg"
   },
   "arc-lasers-front-f4a96592cce68dd3": {
-    "front": "/assets/cards/imported/arc-lasers-front-f4a96592cce68dd3-front.png"
+    "front": "/assets/cards/imported/arc-lasers-front-f4a96592cce68dd3-front.jpg"
   },
   "arc-lev-front-dda4b3d31879711c": {
     "front": "/assets/cards/imported/arc-lev-front-dda4b3d31879711c-front.jpg",
     "back": "/assets/cards/imported/arc-lev-front-dda4b3d31879711c-back.jpg"
   },
   "arc-lucia-front-be94d22b931d1727": {
-    "front": "/assets/cards/imported/arc-lucia-front-be94d22b931d1727-front.png",
-    "back": "/assets/cards/imported/arc-lucia-front-be94d22b931d1727-back.png"
+    "front": "/assets/cards/imported/arc-lucia-front-be94d22b931d1727-front.jpg",
+    "back": "/assets/cards/imported/arc-lucia-front-be94d22b931d1727-back.jpg"
   },
   "arc-matt-o-front-3b95102217642745": {
     "front": "/assets/cards/imported/arc-matt-o-front-3b95102217642745-front.jpg",
     "back": "/assets/cards/imported/arc-matt-o-front-3b95102217642745-back.jpg"
   },
   "arc-mega-boss-3e37aac61596bb9a": {
-    "front": "/assets/cards/imported/arc-mega-boss-3e37aac61596bb9a-front.png"
+    "front": "/assets/cards/imported/arc-mega-boss-3e37aac61596bb9a-front.jpg"
   },
   "arc-nicole-front-1bbf1927cc0621c1": {
     "front": "/assets/cards/imported/arc-nicole-front-1bbf1927cc0621c1-front.jpg",
     "back": "/assets/cards/imported/arc-nicole-front-1bbf1927cc0621c1-back.jpg"
   },
   "arc-nolan-ryan-1811f9d147af0ce1": {
-    "front": "/assets/cards/imported/arc-nolan-ryan-1811f9d147af0ce1-front.png"
+    "front": "/assets/cards/imported/arc-nolan-ryan-1811f9d147af0ce1-front.jpg"
   },
   "arc-nolan-ryan-back-f1fdd1c01aa9dd1e": {
-    "front": "/assets/cards/imported/arc-nolan-ryan-back-f1fdd1c01aa9dd1e-front.png"
+    "front": "/assets/cards/imported/arc-nolan-ryan-back-f1fdd1c01aa9dd1e-front.jpg"
   },
   "arc-original-30709e27491a3956": {
     "front": "/assets/cards/imported/arc-original-30709e27491a3956-front.png"
@@ -274,53 +274,53 @@ export const PERMANENT_IMPORTED_ARTWORK_MAP: Record<string, PermanentImportedArt
     "back": "/assets/cards/imported/arc-robbie-cameron-front-4ad2ee8504b7e87b-back.jpg"
   },
   "arc-ryann-front-0524b609d9534b03": {
-    "front": "/assets/cards/imported/arc-ryann-front-0524b609d9534b03-front.png",
-    "back": "/assets/cards/imported/arc-ryann-front-0524b609d9534b03-back.png"
+    "front": "/assets/cards/imported/arc-ryann-front-0524b609d9534b03-front.jpg",
+    "back": "/assets/cards/imported/arc-ryann-front-0524b609d9534b03-back.jpg"
   },
   "arc-spencer-front-b1d53f8d75ab3392": {
-    "front": "/assets/cards/imported/arc-spencer-front-b1d53f8d75ab3392-front.png",
-    "back": "/assets/cards/imported/arc-spencer-front-b1d53f8d75ab3392-back.png"
+    "front": "/assets/cards/imported/arc-spencer-front-b1d53f8d75ab3392-front.jpg",
+    "back": "/assets/cards/imported/arc-spencer-front-b1d53f8d75ab3392-back.jpg"
   },
   "arc-spider-mom-db5c5d92128069ab": {
-    "front": "/assets/cards/imported/arc-spider-mom-db5c5d92128069ab-front.png"
+    "front": "/assets/cards/imported/arc-spider-mom-db5c5d92128069ab-front.jpg"
   },
   "arc-stern-carrara-front-b8c79a09d5ebd936": {
     "front": "/assets/cards/imported/arc-stern-carrara-front-b8c79a09d5ebd936-front.jpg",
     "back": "/assets/cards/imported/arc-stern-carrara-front-b8c79a09d5ebd936-back.jpg"
   },
   "arc-taisiya-garbarenko-d4a8ca01b2a6af4b": {
-    "front": "/assets/cards/imported/arc-taisiya-garbarenko-d4a8ca01b2a6af4b-front.png"
+    "front": "/assets/cards/imported/arc-taisiya-garbarenko-d4a8ca01b2a6af4b-front.jpg"
   },
   "arc-taya-chaos-9d3297933eae3ac9": {
-    "front": "/assets/cards/imported/arc-taya-chaos-9d3297933eae3ac9-front.png"
+    "front": "/assets/cards/imported/arc-taya-chaos-9d3297933eae3ac9-front.jpg"
   },
   "arc-tims-equiptment-77c1903beebdda17": {
-    "front": "/assets/cards/imported/arc-tims-equiptment-77c1903beebdda17-front.png"
+    "front": "/assets/cards/imported/arc-tims-equiptment-77c1903beebdda17-front.jpg"
   },
   "arc-tims-equiptment-back-b84474968eb60cef": {
-    "front": "/assets/cards/imported/arc-tims-equiptment-back-b84474968eb60cef-front.png"
+    "front": "/assets/cards/imported/arc-tims-equiptment-back-b84474968eb60cef-front.jpg"
   },
   "arc-tims-equiptment-copy-6b5e52d4e1eb6c6a": {
-    "front": "/assets/cards/imported/arc-tims-equiptment-copy-6b5e52d4e1eb6c6a-front.png"
+    "front": "/assets/cards/imported/arc-tims-equiptment-copy-6b5e52d4e1eb6c6a-front.jpg"
   },
   "arc-tobias-front-e5990310de29ab88": {
     "front": "/assets/cards/imported/arc-tobias-front-e5990310de29ab88-front.jpg",
     "back": "/assets/cards/imported/arc-tobias-front-e5990310de29ab88-back.jpg"
   },
   "arc-toby-front-653df932c4bb2f98": {
-    "front": "/assets/cards/imported/arc-toby-front-653df932c4bb2f98-front.png",
-    "back": "/assets/cards/imported/arc-toby-front-653df932c4bb2f98-back.png"
+    "front": "/assets/cards/imported/arc-toby-front-653df932c4bb2f98-front.jpg",
+    "back": "/assets/cards/imported/arc-toby-front-653df932c4bb2f98-back.jpg"
   },
   "arc-tristan-front-672a4e3b29c8f892": {
-    "front": "/assets/cards/imported/arc-tristan-front-672a4e3b29c8f892-front.png",
-    "back": "/assets/cards/imported/arc-tristan-front-672a4e3b29c8f892-back.png"
+    "front": "/assets/cards/imported/arc-tristan-front-672a4e3b29c8f892-front.jpg",
+    "back": "/assets/cards/imported/arc-tristan-front-672a4e3b29c8f892-back.jpg"
   },
   "arc-undead-spencer-front-122e9fd611816fed": {
-    "front": "/assets/cards/imported/arc-undead-spencer-front-122e9fd611816fed-front.png",
-    "back": "/assets/cards/imported/arc-undead-spencer-front-122e9fd611816fed-back.png"
+    "front": "/assets/cards/imported/arc-undead-spencer-front-122e9fd611816fed-front.jpg",
+    "back": "/assets/cards/imported/arc-undead-spencer-front-122e9fd611816fed-back.jpg"
   },
   "arc-vr-matt-1b54d846ebe608e5": {
-    "front": "/assets/cards/imported/arc-vr-matt-1b54d846ebe608e5-front.png"
+    "front": "/assets/cards/imported/arc-vr-matt-1b54d846ebe608e5-front.jpg"
   },
   "arc-zoeline-bonnee-front-8ab943d6e5d4d13f": {
     "front": "/assets/cards/imported/arc-zoeline-bonnee-front-8ab943d6e5d4d13f-front.jpg",
